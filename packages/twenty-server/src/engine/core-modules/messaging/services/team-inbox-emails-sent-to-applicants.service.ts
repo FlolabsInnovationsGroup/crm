@@ -8,6 +8,7 @@ import { In, IsNull, MoreThan, MoreThanOrEqual } from 'typeorm';
 
 import { MAX_EMAILS_SENT_TO_APPLICANTS_ITEMS } from 'src/engine/core-modules/messaging/constants/emails-sent-to-applicants.constants';
 import { type EmailSentToApplicantDTO } from 'src/engine/core-modules/messaging/dtos/email-sent-to-applicant.dto';
+import { TeamInboxApplicantReplyTimeService } from 'src/engine/core-modules/messaging/services/team-inbox-applicant-reply-time.service';
 import { TeamInboxManualReviewHistoryService } from 'src/engine/core-modules/messaging/services/team-inbox-manual-review-history.service';
 import { getEmailSentExcerpt } from 'src/engine/core-modules/messaging/utils/get-email-sent-excerpt.util';
 import {
@@ -30,14 +31,15 @@ type CandidateMessage = SentEmailCandidate & {
 };
 
 // For each open Needs review card, the newest email our mailboxes sent the
-// applicant after the card arrived, so the team can see who was already
-// answered outside the card. Drafts, campaigns and mailboxes this member
-// cannot read are left out.
+// applicant after their reply, so the team can see who was already answered
+// outside the card (n8n may answer before its card arrives). Drafts,
+// campaigns and mailboxes this member cannot read are left out.
 @Injectable()
 export class TeamInboxEmailsSentToApplicantsService {
   constructor(
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly teamInboxManualReviewHistoryService: TeamInboxManualReviewHistoryService,
+    private readonly teamInboxApplicantReplyTimeService: TeamInboxApplicantReplyTimeService,
   ) {}
 
   async getEmailsSentToApplicants({
@@ -88,10 +90,29 @@ export class TeamInboxEmailsSentToApplicantsService {
           await this.teamInboxManualReviewHistoryService.getReviewReceivedAtByThreadId(
             reviewItems.map((item) => item.messageThreadId),
           );
-        const receivedAts = [...reviewReceivedAtByThreadId.values()];
+        const replyReceivedAtByThreadId =
+          await this.teamInboxApplicantReplyTimeService.getReplyReceivedAtByThreadId(
+            reviewItems.flatMap((item) => {
+              const reviewReceivedAt = reviewReceivedAtByThreadId.get(
+                item.messageThreadId,
+              );
+
+              return isDefined(reviewReceivedAt)
+                ? [{ ...item, reviewReceivedAt }]
+                : [];
+            }),
+          );
+        const receivedAts = [
+          ...reviewReceivedAtByThreadId.values(),
+          ...replyReceivedAtByThreadId.values(),
+        ];
 
         if (!isNonEmptyArray(receivedAts)) {
-          return { reviewReceivedAtByThreadId, messages: [] };
+          return {
+            reviewReceivedAtByThreadId,
+            replyReceivedAtByThreadId,
+            messages: [],
+          };
         }
 
         const messages = await this.getCandidateMessages(
@@ -99,7 +120,11 @@ export class TeamInboxEmailsSentToApplicantsService {
           new Date(Math.min(...receivedAts.map((date) => date.getTime()))),
         );
 
-        return { reviewReceivedAtByThreadId, messages };
+        return {
+          reviewReceivedAtByThreadId,
+          replyReceivedAtByThreadId,
+          messages,
+        };
       },
       buildSystemAuthContext(workspaceId),
     );
@@ -119,9 +144,11 @@ export class TeamInboxEmailsSentToApplicantsService {
     );
 
     const picked = reviewItems.flatMap((item) => {
-      const after = candidates.reviewReceivedAtByThreadId.get(
-        item.messageThreadId,
-      );
+      const replyReceivedAt =
+        candidates.replyReceivedAtByThreadId.get(item.messageThreadId) ?? null;
+      const after =
+        replyReceivedAt ??
+        candidates.reviewReceivedAtByThreadId.get(item.messageThreadId);
       const message = isDefined(after)
         ? pickEmailSentToApplicant({
             candidates: visibleMessages,
@@ -131,7 +158,7 @@ export class TeamInboxEmailsSentToApplicantsService {
           })
         : null;
 
-      return isDefined(message) ? [{ item, message }] : [];
+      return isDefined(message) ? [{ item, message, replyReceivedAt }] : [];
     });
 
     if (!isNonEmptyArray(picked)) {
@@ -146,7 +173,7 @@ export class TeamInboxEmailsSentToApplicantsService {
       buildSystemAuthContext(workspaceId),
     );
 
-    return picked.map(({ item, message }) => {
+    return picked.map(({ item, message, replyReceivedAt }) => {
       const sender = getSender(message);
 
       return {
@@ -158,12 +185,13 @@ export class TeamInboxEmailsSentToApplicantsService {
           ? sender.displayName
           : null,
         senderEmail: sender?.handle ?? null,
+        replyReceivedAt,
       };
     });
   }
 
   // Must run inside a workspace context. Every email to these applicants
-  // synced since the oldest card; paged so none is silently dropped.
+  // synced since the oldest reply; paged so none is silently dropped.
   private async getCandidateMessages(
     applicantEmails: string[],
     since: Date,

@@ -12,9 +12,9 @@ type ReviewEntry = {
   item: TeamInboxReviewItem;
 };
 
-// The server looks from the card's first message, so an email sent between
-// two replies would count for the newer, unanswered one. Only an email after
-// the newest applicant item counts.
+// Only an email after the newest reply counts, so one sent between two
+// replies does not answer the newer one. The server's reply time is used
+// when known, since n8n may answer before the card arrives.
 export const getEmailSentAfterNewestReply = (
   entries: ReviewEntry[],
   emailsByThreadId: Map<string, EmailSentToApplicant>,
@@ -31,8 +31,10 @@ export const getEmailSentAfterNewestReply = (
     return null;
   }
 
-  return new Date(email.sentAt).getTime() >
-    new Date(newestReply.thread.lastMessageReceivedAt).getTime()
+  const replyReceivedAt =
+    email.replyReceivedAt ?? newestReply.thread.lastMessageReceivedAt;
+
+  return new Date(email.sentAt).getTime() > new Date(replyReceivedAt).getTime()
     ? email
     : null;
 };

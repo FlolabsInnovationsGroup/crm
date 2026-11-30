@@ -5,4 +5,5 @@ export type EmailSentToApplicant = {
   excerpt: string | null;
   senderName: string | null;
   senderEmail: string | null;
+  replyReceivedAt: string | null;
 };

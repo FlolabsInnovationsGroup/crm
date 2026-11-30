@@ -21,4 +21,9 @@ export class EmailSentToApplicantDTO {
 
   @Field(() => String, { nullable: true })
   senderEmail: string | null;
+
+  // The applicant reply the window started from; null when only the review
+  // email's time was known.
+  @Field(() => Date, { nullable: true })
+  replyReceivedAt: Date | null;
 }

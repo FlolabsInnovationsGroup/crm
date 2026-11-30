@@ -9,6 +9,7 @@ export const GET_EMAILS_SENT_TO_APPLICANTS = gql`
       excerpt
       senderName
       senderEmail
+      replyReceivedAt
     }
   }
 `;

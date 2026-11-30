@@ -6,6 +6,7 @@ import { ApplicantReplyCheckResolver } from 'src/engine/core-modules/messaging/a
 import { ApplicantReplyCheckService } from 'src/engine/core-modules/messaging/services/applicant-reply-check.service';
 import { GetMessagesService } from 'src/engine/core-modules/messaging/services/get-messages.service';
 import { TeamInboxApplicantEmailHistoryService } from 'src/engine/core-modules/messaging/services/team-inbox-applicant-email-history.service';
+import { TeamInboxApplicantReplyTimeService } from 'src/engine/core-modules/messaging/services/team-inbox-applicant-reply-time.service';
 import { TeamInboxEmailsSentToApplicantsService } from 'src/engine/core-modules/messaging/services/team-inbox-emails-sent-to-applicants.service';
 import { TeamInboxContactService } from 'src/engine/core-modules/messaging/services/team-inbox-contact.service';
 import { TeamInboxClosedService } from 'src/engine/core-modules/messaging/services/team-inbox-closed.service';
@@ -52,6 +53,7 @@ import { TargetModule } from 'src/engine/core-modules/target/target.module';
     TeamInboxManualReviewService,
     TeamInboxManualReviewHistoryService,
     TeamInboxManualReviewHistoryResolver,
+    TeamInboxApplicantReplyTimeService,
     TeamInboxEmailsSentToApplicantsService,
     TeamInboxEmailsSentToApplicantsResolver,
     ApplicantReplyCheckService,

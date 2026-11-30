@@ -2,6 +2,7 @@ import { Test } from '@nestjs/testing';
 
 import { MessageParticipantRole } from 'twenty-shared/types';
 
+import { TeamInboxApplicantReplyTimeService } from 'src/engine/core-modules/messaging/services/team-inbox-applicant-reply-time.service';
 import { TeamInboxEmailsSentToApplicantsService } from 'src/engine/core-modules/messaging/services/team-inbox-emails-sent-to-applicants.service';
 import { TeamInboxManualReviewHistoryService } from 'src/engine/core-modules/messaging/services/team-inbox-manual-review-history.service';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
@@ -17,7 +18,18 @@ const participant = (
 ) => ({ id: `${messageId}-${role}`, messageId, role, handle, displayName });
 
 describe('TeamInboxEmailsSentToApplicantsService', () => {
-  const participantRepository = { find: jest.fn() };
+  const replyQueryBuilder = {
+    select: jest.fn(),
+    addSelect: jest.fn(),
+    innerJoin: jest.fn(),
+    where: jest.fn(),
+    andWhere: jest.fn(),
+    getRawMany: jest.fn(),
+  };
+  const participantRepository = {
+    find: jest.fn(),
+    createQueryBuilder: jest.fn(() => replyQueryBuilder),
+  };
   const messageRepository = { find: jest.fn() };
   const repositories: Record<string, unknown> = {
     messageParticipant: participantRepository,
@@ -37,6 +49,16 @@ describe('TeamInboxEmailsSentToApplicantsService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    for (const method of [
+      'select',
+      'addSelect',
+      'innerJoin',
+      'where',
+      'andWhere',
+    ] as const) {
+      replyQueryBuilder[method].mockReturnValue(replyQueryBuilder);
+    }
+    replyQueryBuilder.getRawMany.mockResolvedValue([]);
     historyService.getWorkspaceMailboxHandles.mockResolvedValue(
       new Set(['hr@flolabs.test']),
     );
@@ -51,6 +73,7 @@ describe('TeamInboxEmailsSentToApplicantsService', () => {
     const module = await Test.createTestingModule({
       providers: [
         TeamInboxEmailsSentToApplicantsService,
+        TeamInboxApplicantReplyTimeService,
         { provide: WorkspaceOrmManager, useValue: workspaceOrmManager },
         {
           provide: TeamInboxManualReviewHistoryService,
@@ -115,8 +138,62 @@ describe('TeamInboxEmailsSentToApplicantsService', () => {
         excerpt: 'See you Monday.',
         senderName: 'Nago',
         senderEmail: 'hr@flolabs.test',
+        replyReceivedAt: null,
       },
     ]);
+  });
+
+  describe('when n8n answers before its review email arrives', () => {
+    const REPLY_AT = '2026-11-30T17:09:00.000Z';
+    const AUTO_ANSWER_AT = new Date('2026-11-30T17:24:00Z');
+
+    beforeEach(() => {
+      historyService.getReviewReceivedAtByThreadId.mockResolvedValue(
+        new Map([[CARD_THREAD, new Date('2026-11-30T17:24:30Z')]]),
+      );
+      participantRepository.find
+        .mockResolvedValueOnce([{ id: 'p1', messageId: 'auto' }])
+        .mockResolvedValueOnce([
+          participant('auto', MessageParticipantRole.FROM, 'hr@flolabs.test'),
+          participant('auto', MessageParticipantRole.TO, 'ada@gmail.com'),
+        ]);
+      messageRepository.find
+        .mockResolvedValueOnce([
+          {
+            id: 'auto',
+            receivedAt: AUTO_ANSWER_AT,
+            messageThreadId: 'auto-thread',
+            subject: 'Next steps',
+          },
+        ])
+        .mockResolvedValueOnce([]);
+    });
+
+    it('counts the answer from the applicant reply', async () => {
+      replyQueryBuilder.getRawMany.mockResolvedValue([
+        { handle: 'ada@gmail.com', receivedAt: REPLY_AT },
+      ]);
+
+      expect(await run()).toEqual([
+        expect.objectContaining({
+          messageThreadId: CARD_THREAD,
+          sentAt: AUTO_ANSWER_AT,
+          replyReceivedAt: new Date(REPLY_AT),
+        }),
+      ]);
+      expect(participantRepository.find).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({
+          where: expect.objectContaining({
+            createdAt: expect.objectContaining({ _value: new Date(REPLY_AT) }),
+          }),
+        }),
+      );
+    });
+
+    it('falls back to the review email when the reply is not found', async () => {
+      expect(await run()).toEqual([]);
+    });
   });
 
   it('searches every page, from the card on, without drafts or campaigns', async () => {
