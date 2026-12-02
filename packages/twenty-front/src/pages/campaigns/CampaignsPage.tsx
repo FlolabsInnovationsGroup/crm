@@ -2,20 +2,23 @@ import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { SettingsPath } from 'twenty-shared/types';
-import { getSettingsPath } from 'twenty-shared/utils';
+import { getSettingsPath, isDefined } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
 import { IconPlus, IconSend } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
 import { ToastOnQueryErrorEffect } from '@/apollo/components/ToastOnQueryErrorEffect';
+import { CampaignAudiencesSection } from '@/campaigns/components/CampaignAudiencesSection';
 import { CampaignCreateForm } from '@/campaigns/components/CampaignCreateForm';
 import { CampaignsBrandFilter } from '@/campaigns/components/CampaignsBrandFilter';
 import { CampaignsTable } from '@/campaigns/components/CampaignsTable';
+import { useCampaignAudiences } from '@/campaigns/hooks/useCampaignAudiences';
 import { useCampaignsOverview } from '@/campaigns/hooks/useCampaignsOverview';
 import { campaignBrandFilterState } from '@/campaigns/states/campaignBrandFilterState';
 import { filterCampaignsByDomain } from '@/campaigns/utils/filterCampaignsByDomain';
 import { getCampaignBrandDomains } from '@/campaigns/utils/getCampaignBrandDomains';
+import { getPickableCampaignAudiences } from '@/campaigns/utils/getPickableCampaignAudiences';
 import { useSendingBrands } from '@/settings/sending-domains/hooks/useSendingBrands';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
@@ -39,10 +42,22 @@ export const CampaignsPage = () => {
     campaignBrandFilterState,
   );
 
+  const {
+    audiences,
+    error: audiencesError,
+    refetch: refetchAudiences,
+  } = useCampaignAudiences();
+
   const handleRefetch = () => {
     refetch().catch(() => undefined);
     refetchBrands().catch(() => undefined);
+    refetchAudiences().catch(() => undefined);
   };
+
+  // Only the audiences query knows which lists are still filling, so nothing is offered until it loads.
+  const pickerAudiences = isDefined(audiences)
+    ? getPickableCampaignAudiences(audiences)
+    : [];
 
   const handleCreated = () => {
     setIsCreating(false);
@@ -62,7 +77,7 @@ export const CampaignsPage = () => {
   const canCreate =
     overview?.isConfigured === true &&
     overview.fromDomains.length > 0 &&
-    overview.audiences.length > 0;
+    pickerAudiences.length > 0;
 
   return (
     <>
@@ -92,6 +107,7 @@ export const CampaignsPage = () => {
         }
       >
         <ToastOnQueryErrorEffect error={error} />
+        <ToastOnQueryErrorEffect error={audiencesError} />
         <StyledContent>
           {loading && overview === undefined && (
             <span>{t`Loading campaigns…`}</span>
@@ -122,7 +138,7 @@ export const CampaignsPage = () => {
             )}
           {isCreating && overview?.isConfigured === true && (
             <CampaignCreateForm
-              overview={overview}
+              overview={{ ...overview, audiences: pickerAudiences }}
               brands={brands}
               onCreated={handleCreated}
               onCancel={() => setIsCreating(false)}
@@ -154,6 +170,12 @@ export const CampaignsPage = () => {
                 <span>{t`No campaigns yet.`}</span>
               )}
             </Section.Root>
+          )}
+          {overview?.isConfigured === true && (
+            <CampaignAudiencesSection
+              audiences={audiences ?? []}
+              onChanged={handleRefetch}
+            />
           )}
         </StyledContent>
       </PageCardLayout>

@@ -9,6 +9,7 @@ import { UserInputError } from 'src/engine/core-modules/graphql/utils/graphql-er
 import { type CampaignDTO } from 'src/modules/campaign/dtos/campaign.dto';
 import { type CampaignsOverviewDTO } from 'src/modules/campaign/dtos/campaigns-overview.dto';
 import { type CreateCampaignInput } from 'src/modules/campaign/dtos/create-campaign.input';
+import { CampaignAudienceService } from 'src/modules/campaign/services/campaign-audience.service';
 import { CampaignBrandTemplateService } from 'src/modules/campaign/services/campaign-brand-template.service';
 import { ListmonkClientService } from 'src/modules/campaign/services/listmonk-client.service';
 import { type CampaignStatusChange } from 'src/modules/campaign/types/campaign-status.type';
@@ -29,6 +30,7 @@ export class CampaignService {
     private readonly listmonkClientService: ListmonkClientService,
     private readonly sendingDomainService: SendingDomainService,
     private readonly campaignBrandTemplateService: CampaignBrandTemplateService,
+    private readonly campaignAudienceService: CampaignAudienceService,
   ) {}
 
   async getOverview(workspaceId: string): Promise<CampaignsOverviewDTO> {
@@ -70,6 +72,7 @@ export class CampaignService {
     input: CreateCampaignInput,
   ): Promise<CampaignDTO> {
     this.assertAvailable(workspaceId);
+    this.campaignAudienceService.assertAudiencesReady(input.audienceIds);
 
     const verifiedDomains = await this.getVerifiedDomains(workspaceId);
 

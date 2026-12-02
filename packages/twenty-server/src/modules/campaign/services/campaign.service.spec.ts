@@ -1,3 +1,4 @@
+import { type CampaignAudienceService } from 'src/modules/campaign/services/campaign-audience.service';
 import { type CampaignBrandTemplateService } from 'src/modules/campaign/services/campaign-brand-template.service';
 import { CampaignService } from 'src/modules/campaign/services/campaign.service';
 import { type ListmonkClientService } from 'src/modules/campaign/services/listmonk-client.service';
@@ -38,12 +39,14 @@ const CREATE_INPUT = {
 describe('CampaignService', () => {
   let request: jest.Mock;
   let getTemplateIdForDomain: jest.Mock;
+  let assertAudiencesReady: jest.Mock;
   let service: CampaignService;
 
   beforeEach(() => {
     process.env.FLOLABS_SENDING_DOMAINS_WORKSPACE_ID = WORKSPACE_ID;
     request = jest.fn();
     getTemplateIdForDomain = jest.fn().mockResolvedValue(null);
+    assertAudiencesReady = jest.fn();
     service = new CampaignService(
       { isConfigured: () => true, request } as unknown as ListmonkClientService,
       {
@@ -56,6 +59,7 @@ describe('CampaignService', () => {
         }),
       } as unknown as SendingDomainService,
       { getTemplateIdForDomain } as unknown as CampaignBrandTemplateService,
+      { assertAudiencesReady } as unknown as CampaignAudienceService,
     );
   });
 
@@ -155,6 +159,18 @@ describe('CampaignService', () => {
         replyTo: 'x@y.com\r\nBcc: z@w.com',
       }),
     ).rejects.toThrow('Invalid reply-to address');
+  });
+
+  it('refuses an audience that is still filling', async () => {
+    assertAudiencesReady.mockImplementation(() => {
+      throw new Error('Audience still filling');
+    });
+
+    await expect(
+      service.createCampaign(WORKSPACE_ID, CREATE_INPUT),
+    ).rejects.toThrow('Audience still filling');
+    expect(assertAudiencesReady).toHaveBeenCalledWith([3]);
+    expect(request).not.toHaveBeenCalled();
   });
 
   it('refuses a domain that is not verified yet', async () => {

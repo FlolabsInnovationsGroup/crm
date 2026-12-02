@@ -26,11 +26,14 @@ export class ListmonkClientService {
     path,
     body,
     ignoredErrorStatuses = [],
+    timeoutInMilliseconds = REQUEST_TIMEOUT_IN_MILLISECONDS,
   }: {
     method: 'GET' | 'POST' | 'PUT' | 'DELETE';
     path: string;
+    // FormData is sent as multipart; anything else as JSON.
     body?: unknown;
     ignoredErrorStatuses?: number[];
+    timeoutInMilliseconds?: number;
   }): Promise<TData> {
     const connection = this.getConnection();
 
@@ -41,16 +44,21 @@ export class ListmonkClientService {
     }
 
     let response: Response;
+    const isMultipart = body instanceof FormData;
 
     try {
       response = await fetch(`${connection.baseUrl}${path}`, {
         method,
         headers: {
           Authorization: connection.authorization,
-          'Content-Type': 'application/json',
+          ...(!isMultipart && { 'Content-Type': 'application/json' }),
         },
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_IN_MILLISECONDS),
+        body: isMultipart
+          ? body
+          : body === undefined
+            ? undefined
+            : JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutInMilliseconds),
       });
     } catch {
       throw new UserInputError('Campaign server unreachable', {
