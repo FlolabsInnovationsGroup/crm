@@ -106,7 +106,7 @@ export const getHelpCenterNeedsReviewGuides = (): HelpCenterGuide[] => {
         t`Click Done to see the cards closed recently. Pick the period (Today, Last 7 days or Last 30 days).`,
         t`Press Undo on a card to put it back in the queue.`,
         t`Press "Export CSV" to download the closed cards of that period.`,
-        t`Use Cards or List in the toolbar. A List row only has "Review and send" (for every approval), Reply and Done or Undo. For "Open the email", "Open profile", "What to do" and "Before you approve", switch to Cards.`,
+        t`Use Cards or List in the toolbar. A List row has the name (opens the email), one "Review and send" when an approval has a link, Reply and Done or Undo. For "Open profile", "What to do", "Before you approve" or an approval without a link, switch to Cards.`,
         t`Use "Newest first" or "Oldest first", and "Jump to oldest" or "Jump to newest" to move through a long queue. Your choices are remembered in this browser.`,
         t`A conversation opened from a card has "Back to Needs review" and Done at the top.`,
         t`Click "Open Manual review answers" under the title to see every question and the answer we sent.`,
