@@ -5,4 +5,5 @@ export const SENDING_DOMAIN_FILES = {
   dkimRecordSuffix: '.dkim',
   // Read by the CRM only; dkim-manager ignores it.
   senders: 'senders.json',
+  brands: 'brands.json',
 } as const;

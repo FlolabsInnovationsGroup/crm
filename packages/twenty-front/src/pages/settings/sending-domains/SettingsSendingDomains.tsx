@@ -1,16 +1,19 @@
 import { useLingui } from '@lingui/react/macro';
+import { Fragment } from 'react';
 import { Section } from 'twenty-ui/components/layout';
 import { IconRefresh } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
 import { SettingsPath } from 'twenty-shared/types';
-import { getSettingsPath } from 'twenty-shared/utils';
+import { getSettingsPath, isDefined } from 'twenty-shared/utils';
 
 import { ToastOnQueryErrorEffect } from '@/apollo/components/ToastOnQueryErrorEffect';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
+import { SettingsSendingBrandSection } from '@/settings/sending-domains/components/SettingsSendingBrandSection';
 import { SettingsSendingDomainAddForm } from '@/settings/sending-domains/components/SettingsSendingDomainAddForm';
 import { SettingsSendingDomainSection } from '@/settings/sending-domains/components/SettingsSendingDomainSection';
 import { SettingsSendingSendersSection } from '@/settings/sending-domains/components/SettingsSendingSendersSection';
+import { useSendingBrands } from '@/settings/sending-domains/hooks/useSendingBrands';
 import { useSendingDomains } from '@/settings/sending-domains/hooks/useSendingDomains';
 
 // dkim-manager creates a new domain's key within about ten seconds.
@@ -19,9 +22,18 @@ const REFETCH_AFTER_ADD_DELAY_IN_MILLISECONDS = 12000;
 export const SettingsSendingDomains = () => {
   const { t } = useLingui();
   const { sendingDomainList, loading, error, refetch } = useSendingDomains();
+  const {
+    sendingBrands,
+    error: brandsError,
+    refetch: refetchBrands,
+  } = useSendingBrands();
 
   const handleRefetch = () => {
     refetch().catch(() => undefined);
+  };
+
+  const handleBrandsRefetch = () => {
+    refetchBrands().catch(() => undefined);
   };
 
   const handleAdded = () => {
@@ -54,6 +66,7 @@ export const SettingsSendingDomains = () => {
       }
     >
       <ToastOnQueryErrorEffect error={error} />
+      <ToastOnQueryErrorEffect error={brandsError} />
       <SettingsPageContainer>
         {sendingDomainList?.isConfigured === false && (
           <Section.Root>
@@ -77,11 +90,24 @@ export const SettingsSendingDomains = () => {
               onChanged={handleRefetch}
             />
             {sendingDomainList.domains.map((sendingDomain) => (
-              <SettingsSendingDomainSection
-                key={sendingDomain.domain}
-                sendingDomain={sendingDomain}
-                onRemoved={handleRefetch}
-              />
+              <Fragment key={sendingDomain.domain}>
+                <SettingsSendingDomainSection
+                  sendingDomain={sendingDomain}
+                  onRemoved={handleRefetch}
+                />
+                {isDefined(sendingBrands) && (
+                  <SettingsSendingBrandSection
+                    domain={sendingDomain.domain}
+                    brand={
+                      sendingBrands.find(
+                        (brand) => brand.domain === sendingDomain.domain,
+                      ) ?? null
+                    }
+                    senders={sendingDomainList.senders}
+                    onChanged={handleBrandsRefetch}
+                  />
+                )}
+              </Fragment>
             ))}
           </>
         )}

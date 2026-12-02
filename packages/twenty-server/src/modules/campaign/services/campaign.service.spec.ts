@@ -1,3 +1,4 @@
+import { type CampaignBrandTemplateService } from 'src/modules/campaign/services/campaign-brand-template.service';
 import { CampaignService } from 'src/modules/campaign/services/campaign.service';
 import { type ListmonkClientService } from 'src/modules/campaign/services/listmonk-client.service';
 import { type SendingDomainService } from 'src/modules/sending-domain/services/sending-domain.service';
@@ -36,11 +37,13 @@ const CREATE_INPUT = {
 
 describe('CampaignService', () => {
   let request: jest.Mock;
+  let getTemplateIdForDomain: jest.Mock;
   let service: CampaignService;
 
   beforeEach(() => {
     process.env.FLOLABS_SENDING_DOMAINS_WORKSPACE_ID = WORKSPACE_ID;
     request = jest.fn();
+    getTemplateIdForDomain = jest.fn().mockResolvedValue(null);
     service = new CampaignService(
       { isConfigured: () => true, request } as unknown as ListmonkClientService,
       {
@@ -52,6 +55,7 @@ describe('CampaignService', () => {
           ],
         }),
       } as unknown as SendingDomainService,
+      { getTemplateIdForDomain } as unknown as CampaignBrandTemplateService,
     );
   });
 
@@ -101,6 +105,31 @@ describe('CampaignService', () => {
         body: '# Hello',
       }),
     });
+  });
+
+  it('uses the template of the brand domain', async () => {
+    getTemplateIdForDomain.mockResolvedValueOnce(12);
+    request.mockResolvedValueOnce(LISTMONK_CAMPAIGN);
+
+    await service.createCampaign(WORKSPACE_ID, CREATE_INPUT);
+
+    expect(getTemplateIdForDomain).toHaveBeenCalledWith(
+      WORKSPACE_ID,
+      'news.hephaestus.international',
+    );
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        body: expect.objectContaining({ template_id: 12 }),
+      }),
+    );
+  });
+
+  it('leaves Listmonk the default template when the domain has no brand', async () => {
+    request.mockResolvedValueOnce(LISTMONK_CAMPAIGN);
+
+    await service.createCampaign(WORKSPACE_ID, CREATE_INPUT);
+
+    expect(request.mock.calls[0][0].body).not.toHaveProperty('template_id');
   });
 
   it('sends the reply-to as a header and refuses one that is not an email', async () => {

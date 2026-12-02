@@ -10,7 +10,10 @@ import { themeCssVariables } from 'twenty-ui/theme';
 import { CREATE_CAMPAIGN } from '@/campaigns/graphql/mutations/campaignMutations';
 import { useCampaignMutation } from '@/campaigns/hooks/useCampaignMutation';
 import { type CampaignsOverview } from '@/campaigns/types/Campaign';
+import { getBrandLabel } from '@/campaigns/utils/getBrandLabel';
+import { getBrandSenderDefaults } from '@/campaigns/utils/getBrandSenderDefaults';
 import { useSendingDomains } from '@/settings/sending-domains/hooks/useSendingDomains';
+import { type SendingBrand } from '@/settings/sending-domains/types/SendingBrand';
 import { Select } from '@/ui/input/components/Select';
 import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 import { TextArea } from '@/ui/input/components/TextArea';
@@ -32,7 +35,7 @@ const StyledAddressRow = styled.div`
   align-items: flex-end;
   display: grid;
   gap: ${themeCssVariables.spacing[2]};
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: 1fr auto;
 `;
 
 const StyledAt = styled.span`
@@ -48,12 +51,14 @@ const StyledButtons = styled.div`
 
 type CampaignCreateFormProps = {
   overview: CampaignsOverview;
+  brands: SendingBrand[];
   onCreated: () => void;
   onCancel: () => void;
 };
 
 export const CampaignCreateForm = ({
   overview,
+  brands,
   onCreated,
   onCancel,
 }: CampaignCreateFormProps) => {
@@ -64,16 +69,34 @@ export const CampaignCreateForm = ({
   const [subject, setSubject] = useState('');
   const [fromName, setFromName] = useState('');
   const [fromLocalPart, setFromLocalPart] = useState('news');
-  const [fromDomain, setFromDomain] = useState(overview.fromDomains[0] ?? '');
+  const [fromDomain, setFromDomain] = useState('');
   const [audienceId, setAudienceId] = useState<number | null>(
     overview.audiences[0]?.id ?? null,
   );
   const [body, setBody] = useState('');
   const [replyTo, setReplyTo] = useState('');
   const { sendingDomainList } = useSendingDomains();
-  const senders = (sendingDomainList?.senders ?? []).filter((sender) =>
+  const verifiedSenders = (sendingDomainList?.senders ?? []).filter((sender) =>
     overview.fromDomains.includes(sender.email.split('@')[1]),
   );
+  const senders = verifiedSenders.filter(
+    (sender) => sender.email.split('@')[1] === fromDomain,
+  );
+
+  const handleBrandChange = (domain: string) => {
+    const defaults = getBrandSenderDefaults(
+      brands.find((brand) => brand.domain === domain) ?? null,
+      verifiedSenders,
+    );
+
+    setFromDomain(domain);
+    setFromName(defaults.fromName);
+    setReplyTo(defaults.replyTo);
+
+    if (defaults.fromLocalPart !== null) {
+      setFromLocalPart(defaults.fromLocalPart);
+    }
+  };
 
   const handleSenderChange = (senderEmail: string) => {
     const sender = senders.find(({ email }) => email === senderEmail);
@@ -136,14 +159,31 @@ export const CampaignCreateForm = ({
             onChange={setName}
             fullWidth
           />
-          <SettingsTextInput
-            instanceId="campaign-subject"
-            label={t`Subject`}
-            value={subject}
-            onChange={setSubject}
+          <Select
+            dropdownId="campaign-brand"
+            label={t`Brand`}
             fullWidth
+            value={fromDomain}
+            onChange={handleBrandChange}
+            emptyOption={{ value: '', label: t`Pick a brand` }}
+            options={overview.fromDomains.map((domain) => {
+              const brandLabel = getBrandLabel(domain, brands);
+
+              return {
+                label:
+                  brandLabel === domain ? domain : t`${brandLabel} (${domain})`,
+                value: domain,
+              };
+            })}
           />
         </StyledRow>
+        <SettingsTextInput
+          instanceId="campaign-subject"
+          label={t`Subject`}
+          value={subject}
+          onChange={setSubject}
+          fullWidth
+        />
         {senders.length > 0 && (
           <Select
             dropdownId="campaign-sender"
@@ -189,17 +229,7 @@ export const CampaignCreateForm = ({
             onChange={setFromLocalPart}
             fullWidth
           />
-          <StyledAt>@</StyledAt>
-          <Select
-            dropdownId="campaign-from-domain"
-            fullWidth
-            value={fromDomain}
-            onChange={setFromDomain}
-            options={overview.fromDomains.map((domain) => ({
-              label: domain,
-              value: domain,
-            }))}
-          />
+          <StyledAt>@{fromDomain}</StyledAt>
         </StyledAddressRow>
         <SettingsTextInput
           instanceId="campaign-reply-to"
