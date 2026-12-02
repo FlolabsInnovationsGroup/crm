@@ -1,4 +1,4 @@
-import { UseFilters, UseGuards } from '@nestjs/common';
+import { Logger, UseFilters, UseGuards } from '@nestjs/common';
 import { Args, Mutation, Query } from '@nestjs/graphql';
 
 import { PermissionFlagType } from 'twenty-shared/constants';
@@ -39,6 +39,8 @@ import { SendingBrandService } from 'src/modules/sending-domain/services/sending
   PreventNestToAutoLogGraphqlErrorsFilter,
 )
 export class CampaignBrandResolver {
+  private readonly logger = new Logger(CampaignBrandResolver.name);
+
   constructor(
     private readonly sendingBrandService: SendingBrandService,
     private readonly campaignBrandTemplateService: CampaignBrandTemplateService,
@@ -60,7 +62,14 @@ export class CampaignBrandResolver {
     const brand = await this.sendingBrandService.saveBrand(workspace.id, input);
 
     if (this.listmonkClientService.isConfigured()) {
-      await this.campaignBrandTemplateService.syncTemplate(workspace.id, brand);
+      // The brand is saved either way; creating a campaign syncs the template again.
+      await this.campaignBrandTemplateService
+        .syncTemplate(workspace.id, brand)
+        .catch((error: unknown) =>
+          this.logger.warn(
+            `Listmonk template for ${brand.domain} not synced: ${error instanceof Error ? error.message : String(error)}`,
+          ),
+        );
     }
 
     return brand;

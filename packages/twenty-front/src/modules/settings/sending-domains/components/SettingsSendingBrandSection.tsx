@@ -58,8 +58,14 @@ export const SettingsSendingBrandSection = ({
   const apolloCoreClient = useApolloCoreClient();
   const [name, setName] = useState(brand?.name ?? '');
   const [footer, setFooter] = useState(brand?.footer ?? '');
+  const domainSenders = senders.filter(
+    (sender) => sender.email.split('@')[1] === domain,
+  );
+  // A default sender removed since the brand was saved starts as None.
   const [defaultSenderEmail, setDefaultSenderEmail] = useState(
-    brand?.defaultSenderEmail ?? '',
+    domainSenders.some((sender) => sender.email === brand?.defaultSenderEmail)
+      ? (brand?.defaultSenderEmail ?? '')
+      : '',
   );
   const [defaultReplyTo, setDefaultReplyTo] = useState(
     brand?.defaultReplyTo ?? '',
@@ -73,9 +79,6 @@ export const SettingsSendingBrandSection = ({
     { client: apolloCoreClient },
   );
 
-  const domainSenders = senders.filter(
-    (sender) => sender.email.split('@')[1] === domain,
-  );
   const isComplete =
     isNonEmptyString(name.trim()) &&
     isNonEmptyString(footer.trim()) &&

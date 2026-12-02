@@ -1,4 +1,13 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { Logger } from '@nestjs/common';
+
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -48,6 +57,7 @@ describe('SendingBrandService', () => {
   });
 
   afterEach(async () => {
+    jest.restoreAllMocks();
     delete process.env.FLOLABS_SENDING_DOMAINS_DIR;
     delete process.env.FLOLABS_SENDING_DOMAINS_WORKSPACE_ID;
     await rm(directory, { recursive: true, force: true });
@@ -94,14 +104,35 @@ describe('SendingBrandService', () => {
     expect(await readBrandsFile()).toEqual([]);
   });
 
-  it('never overwrites a brands file it cannot read', async () => {
+  it('never overwrites a brands file it cannot parse, and warns on read', async () => {
+    const warn = jest
+      .spyOn(Logger.prototype, 'warn')
+      .mockImplementation(() => undefined);
+
     await writeFile(join(directory, 'brands.json'), 'not json');
 
+    await expect(service.listBrands(WORKSPACE_ID)).resolves.toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringContaining('Ignoring unreadable brands.json'),
+    );
     await expect(
       service.saveBrand(WORKSPACE_ID, BRAND_INPUT),
     ).rejects.toThrow();
     expect(await readFile(join(directory, 'brands.json'), 'utf8')).toBe(
       'not json',
+    );
+  });
+
+  it('never overwrites a brands file it cannot read', async () => {
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    // A directory in its place fails with EISDIR rather than ENOENT.
+    await mkdir(join(directory, 'brands.json'));
+
+    await expect(service.saveBrand(WORKSPACE_ID, BRAND_INPUT)).rejects.toThrow(
+      'EISDIR',
+    );
+    expect((await stat(join(directory, 'brands.json'))).isDirectory()).toBe(
+      true,
     );
   });
 });

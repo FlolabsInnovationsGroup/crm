@@ -47,13 +47,3 @@ export const parseSendingBrandsStrict = (
 
   return toBrands(parsed);
 };
-
-export const parseSendingBrands = (content: string): SendingBrand[] => {
-  try {
-    const parsed: unknown = JSON.parse(content);
-
-    return Array.isArray(parsed) ? toBrands(parsed) : [];
-  } catch {
-    return [];
-  }
-};

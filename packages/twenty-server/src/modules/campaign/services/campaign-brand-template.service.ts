@@ -29,7 +29,6 @@ export class CampaignBrandTemplateService {
     return isDefined(brand) ? this.syncTemplate(workspaceId, brand) : null;
   }
 
-  // Creates or updates the domain's template so it always carries the saved brand texts.
   async syncTemplate(
     workspaceId: string,
     brand: SendingBrand,
@@ -38,14 +37,18 @@ export class CampaignBrandTemplateService {
     const templates = await this.listmonkClientService.request<
       ListmonkTemplate[]
     >({ method: 'GET', path: '/api/templates?no_body=true' });
-    const campaignTemplates = templates.filter(
-      (template) => template.type === 'campaign',
+    // Only CRM-made templates are ever overwritten, never the default or one
+    // someone renamed in Listmonk.
+    const brandTemplates = templates.filter(
+      (template) =>
+        template.type === 'campaign' &&
+        !template.is_default &&
+        template.name.startsWith(BRAND_TEMPLATE_NAME_PREFIX),
     );
-    // The stored id wins; the name finds the template again if brands.json lost it.
     const existingTemplate =
-      campaignTemplates.find(
+      brandTemplates.find(
         (template) => template.id === brand.listmonkTemplateId,
-      ) ?? campaignTemplates.find((template) => template.name === name);
+      ) ?? brandTemplates.find((template) => template.name === name);
     const body: ListmonkTemplateBody = {
       name,
       type: 'campaign',

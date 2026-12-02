@@ -3,6 +3,7 @@ export type ListmonkTemplate = {
   id: number;
   name: string;
   type: string;
+  is_default: boolean;
 };
 
 export type ListmonkTemplateBody = {

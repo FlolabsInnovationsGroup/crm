@@ -42,7 +42,9 @@ describe('CampaignBrandTemplateService', () => {
   it('creates the template on first use and keeps its id', async () => {
     getBrand.mockResolvedValueOnce(BRAND);
     request
-      .mockResolvedValueOnce([{ id: 1, name: 'Default', type: 'campaign' }])
+      .mockResolvedValueOnce([
+        { id: 1, name: 'Default', type: 'campaign', is_default: true },
+      ])
       .mockResolvedValueOnce({ id: 9, name: 'x', type: 'campaign' });
 
     await expect(
@@ -68,7 +70,12 @@ describe('CampaignBrandTemplateService', () => {
     getBrand.mockResolvedValueOnce({ ...BRAND, listmonkTemplateId: 9 });
     request
       .mockResolvedValueOnce([
-        { id: 9, name: 'Renamed in Listmonk', type: 'campaign' },
+        {
+          id: 9,
+          name: 'CRM brand: an older domain',
+          type: 'campaign',
+          is_default: false,
+        },
       ])
       .mockResolvedValueOnce(null);
 
@@ -81,17 +88,51 @@ describe('CampaignBrandTemplateService', () => {
     expect(saveListmonkTemplateId).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['renamed in Listmonk', { name: 'Newsletter', is_default: false }],
+    [
+      'made the default',
+      { name: 'CRM brand: news.robocollective.ai', is_default: true },
+    ],
+  ])(
+    'never overwrites a stored template that was %s',
+    async (_case, storedTemplate) => {
+      getBrand.mockResolvedValueOnce({ ...BRAND, listmonkTemplateId: 9 });
+      request
+        .mockResolvedValueOnce([{ id: 9, type: 'campaign', ...storedTemplate }])
+        .mockResolvedValueOnce({ id: 10 });
+
+      await expect(
+        service.getTemplateIdForDomain(WORKSPACE_ID, BRAND.domain),
+      ).resolves.toBe(10);
+      expect(request).not.toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'PUT' }),
+      );
+      expect(request).toHaveBeenLastCalledWith(
+        expect.objectContaining({ method: 'POST', path: '/api/templates' }),
+      );
+    },
+  );
+
   it('finds the template by name when the stored id was deleted in Listmonk', async () => {
     getBrand.mockResolvedValueOnce({ ...BRAND, listmonkTemplateId: 4 });
     request
       .mockResolvedValueOnce([
-        { id: 11, name: 'CRM brand: news.robocollective.ai', type: 'campaign' },
+        {
+          id: 11,
+          name: 'CRM brand: news.robocollective.ai',
+          type: 'campaign',
+          is_default: false,
+        },
       ])
       .mockResolvedValueOnce(null);
 
     await expect(
       service.getTemplateIdForDomain(WORKSPACE_ID, BRAND.domain),
     ).resolves.toBe(11);
+    expect(request).toHaveBeenLastCalledWith(
+      expect.objectContaining({ method: 'PUT', path: '/api/templates/11' }),
+    );
     expect(saveListmonkTemplateId).toHaveBeenCalledWith(
       WORKSPACE_ID,
       BRAND.domain,

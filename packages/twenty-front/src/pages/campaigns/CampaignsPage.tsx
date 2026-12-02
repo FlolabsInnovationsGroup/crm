@@ -13,16 +13,14 @@ import { CampaignCreateForm } from '@/campaigns/components/CampaignCreateForm';
 import { CampaignsBrandFilter } from '@/campaigns/components/CampaignsBrandFilter';
 import { CampaignsTable } from '@/campaigns/components/CampaignsTable';
 import { useCampaignsOverview } from '@/campaigns/hooks/useCampaignsOverview';
-import {
-  readCampaignBrandFilter,
-  writeCampaignBrandFilter,
-} from '@/campaigns/utils/campaignBrandFilterStorage';
+import { campaignBrandFilterState } from '@/campaigns/states/campaignBrandFilterState';
 import { filterCampaignsByDomain } from '@/campaigns/utils/filterCampaignsByDomain';
 import { getCampaignBrandDomains } from '@/campaigns/utils/getCampaignBrandDomains';
 import { useSendingBrands } from '@/settings/sending-domains/hooks/useSendingBrands';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
+import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 
 const StyledContent = styled.div`
   display: flex;
@@ -37,12 +35,9 @@ export const CampaignsPage = () => {
   const [isCreating, setIsCreating] = useState(false);
   const { sendingBrands, refetch: refetchBrands } = useSendingBrands();
   const brands = sendingBrands ?? [];
-  const [brandFilter, setBrandFilter] = useState(readCampaignBrandFilter);
-
-  const handleBrandFilterChange = (domain: string) => {
-    setBrandFilter(domain);
-    writeCampaignBrandFilter(domain);
-  };
+  const [campaignBrandFilter, setCampaignBrandFilter] = useAtomState(
+    campaignBrandFilterState,
+  );
 
   const handleRefetch = () => {
     refetch().catch(() => undefined);
@@ -61,7 +56,7 @@ export const CampaignsPage = () => {
   // A saved filter for a brand that no longer exists shows every campaign.
   const filteredCampaigns = filterCampaignsByDomain(
     overview?.campaigns ?? [],
-    brandDomains.includes(brandFilter) ? brandFilter : '',
+    brandDomains.includes(campaignBrandFilter) ? campaignBrandFilter : '',
   );
 
   const canCreate =
@@ -142,8 +137,8 @@ export const CampaignsPage = () => {
                   <CampaignsBrandFilter
                     domains={brandDomains}
                     brands={brands}
-                    value={brandFilter}
-                    onChange={handleBrandFilterChange}
+                    value={campaignBrandFilter}
+                    onChange={setCampaignBrandFilter}
                   />
                 }
               />

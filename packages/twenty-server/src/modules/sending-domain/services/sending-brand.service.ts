@@ -1,11 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { randomUUID } from 'node:crypto';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { msg } from '@lingui/core/macro';
-import { isNonEmptyString } from '@sniptt/guards';
+import { isNonEmptyString, isObject } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 
 import { UserInputError } from 'src/engine/core-modules/graphql/utils/graphql-errors.util';
@@ -15,10 +15,7 @@ import { type SendingBrand } from 'src/modules/sending-domain/types/sending-bran
 import { isFlolabsMailWorkspace } from 'src/modules/sending-domain/utils/is-flolabs-mail-workspace.util';
 import { normalizeSendingDomain } from 'src/modules/sending-domain/utils/normalize-sending-domain.util';
 import { parseRequestedDomains } from 'src/modules/sending-domain/utils/parse-requested-domains.util';
-import {
-  parseSendingBrands,
-  parseSendingBrandsStrict,
-} from 'src/modules/sending-domain/utils/parse-sending-brands.util';
+import { parseSendingBrandsStrict } from 'src/modules/sending-domain/utils/parse-sending-brands.util';
 import { parseSendingDomainServerConfig } from 'src/modules/sending-domain/utils/parse-sending-domain-server-config.util';
 import { parseSendingSenders } from 'src/modules/sending-domain/utils/parse-sending-senders.util';
 import { validateSendingBrand } from 'src/modules/sending-domain/utils/validate-sending-brand.util';
@@ -27,6 +24,8 @@ import { validateSendingBrand } from 'src/modules/sending-domain/utils/validate-
 // the same shared folder; this service is the only writer of that file.
 @Injectable()
 export class SendingBrandService {
+  private readonly logger = new Logger(SendingBrandService.name);
+
   private pendingWrite: Promise<unknown> = Promise.resolve();
 
   async listBrands(workspaceId: string): Promise<SendingBrand[]> {
@@ -157,13 +156,33 @@ export class SendingBrandService {
     ];
   }
 
+  // Reads fall back to no brands; updateBrands refuses to write over the same file.
   private async readBrands(directory: string): Promise<SendingBrand[]> {
-    const content = await this.readDirectoryFile(
-      directory,
-      SENDING_DOMAIN_FILES.brands,
-    );
+    try {
+      return parseSendingBrandsStrict(await this.readBrandsFile(directory));
+    } catch (error) {
+      this.logger.warn(
+        `Ignoring unreadable ${SENDING_DOMAIN_FILES.brands}: ${String(error)}`,
+      );
 
-    return parseSendingBrands(content ?? '[]');
+      return [];
+    }
+  }
+
+  // Null only when the file does not exist yet.
+  private async readBrandsFile(directory: string): Promise<string | null> {
+    try {
+      return await readFile(
+        join(directory, SENDING_DOMAIN_FILES.brands),
+        'utf8',
+      );
+    } catch (error) {
+      if (isObject(error) && 'code' in error && error.code === 'ENOENT') {
+        return null;
+      }
+
+      throw error;
+    }
   }
 
   private async updateBrands(
@@ -171,10 +190,7 @@ export class SendingBrandService {
     update: (brands: SendingBrand[]) => SendingBrand[],
   ): Promise<void> {
     const write = this.pendingWrite.then(async () => {
-      const content = await this.readDirectoryFile(
-        directory,
-        SENDING_DOMAIN_FILES.brands,
-      );
+      const content = await this.readBrandsFile(directory);
       const brands = update(parseSendingBrandsStrict(content));
       const target = join(directory, SENDING_DOMAIN_FILES.brands);
       const temporary = `${target}.${randomUUID()}.tmp`;
