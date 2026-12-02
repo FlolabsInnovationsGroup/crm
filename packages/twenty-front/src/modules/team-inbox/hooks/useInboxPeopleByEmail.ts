@@ -19,6 +19,7 @@ export type InboxPersonByEmail = {
   positions: string;
   location: string;
   applicationDate: string | null;
+  timeZone: string;
 };
 
 // Shown on approval cards so the booking is approved knowing who it is for.
@@ -27,6 +28,7 @@ const SUMMARY_FIELD_NAMES = [
   'city',
   'candidateLocation',
   'applicationDate',
+  'timeZone',
 ];
 
 type PersonRecord = ObjectRecord & {
@@ -111,6 +113,7 @@ export const useInboxPeopleByEmail = (emails: string[]) => {
             applicationDate: isNonEmptyString(person.applicationDate)
               ? person.applicationDate
               : null,
+            timeZone: getSummaryValue(person, 'timeZone'),
           },
         ];
       }),

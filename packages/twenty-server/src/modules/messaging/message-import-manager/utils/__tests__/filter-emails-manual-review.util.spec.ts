@@ -57,6 +57,7 @@ describe('filterEmails manual review', () => {
     'APPROVAL NEEDED (Form 1): send "BEFORE MEETING" to applicant@gmail.com',
     'APPROVAL NEEDED (orientation): choose a date for Ada Lovelace (applicant@gmail.com)',
     'approval needed (ORIENTATION): choose a date for Ada Lovelace (applicant@gmail.com)',
+    'APPROVAL NEEDED (booking): send "Second meeting" to applicant@gmail.com',
     '[Stuck applicant] Ada Lovelace (applicant@gmail.com)',
     '[n8n] Recruitment automation needs attention: applicant@gmail.com',
     '[n8n] Email SENT but CRM not updated: applicant@gmail.com',

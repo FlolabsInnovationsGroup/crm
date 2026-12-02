@@ -38,6 +38,7 @@ export const useManualReviewHistoryExport = (templates: NamedTemplate[]) => {
     STUCK_APPLICANT: t`Stuck applicant`,
     FORM_1_APPROVAL: t`Form 1 approval`,
     ORIENTATION_APPROVAL: t`Orientation approval`,
+    BOOKING_APPROVAL: t`Booking approval`,
     AUTOMATION_NEEDS_ATTENTION: t`Automation issue`,
     AUTOMATION_SENT_NOT_UPDATED: t`Automation issue`,
     AUTOMATION_FIRST_EMAIL_FAILED: t`Automation issue`,

@@ -1,4 +1,7 @@
-import { parseTeamInboxReviewItem } from '@/team-inbox/utils/parseTeamInboxReviewItem';
+import {
+  isTeamInboxApproval,
+  parseTeamInboxReviewItem,
+} from '@/team-inbox/utils/parseTeamInboxReviewItem';
 
 const APPROVAL_URL =
   'https://searchcompareshare.com/webhook-waiting/1234/abcd?approved=true&signature=xyz';
@@ -46,6 +49,39 @@ describe('parseTeamInboxReviewItem', () => {
     expect(item.kind).toBe('FORM_1_APPROVAL');
     expect(item.applicantEmail).toBe('ada@gmail.com');
     expect(item.approvalUrl).toBe(APPROVAL_URL);
+  });
+
+  it('reads a booking approval and its approval page', () => {
+    const item = parseTeamInboxReviewItem(
+      'APPROVAL NEEDED (booking): send "Second meeting" to ada@gmail.com',
+      `Pick the interviewers [${APPROVAL_URL}]`,
+    );
+
+    expect(item).toEqual({
+      kind: 'BOOKING_APPROVAL',
+      applicantEmail: 'ada@gmail.com',
+      triage: null,
+      approvalUrl: APPROVAL_URL,
+    });
+    expect(isTeamInboxApproval(item)).toBe(true);
+  });
+
+  it('reads a booking approval whatever the case', () => {
+    expect(
+      parseTeamInboxReviewItem(
+        'approval needed (BOOKING): send "Second meeting" to ada@gmail.com',
+        '',
+      ).kind,
+    ).toBe('BOOKING_APPROVAL');
+  });
+
+  it('gives a booking approval no button for a link to another site', () => {
+    const item = parseTeamInboxReviewItem(
+      'APPROVAL NEEDED (booking): send "Second meeting" to ada@gmail.com',
+      'Pick the interviewers [https://example.com/webhook-waiting/1/2]',
+    );
+
+    expect(item.approvalUrl).toBeNull();
   });
 
   it('ignores approval links to any other site', () => {

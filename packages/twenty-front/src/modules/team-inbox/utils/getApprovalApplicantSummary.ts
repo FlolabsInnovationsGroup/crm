@@ -9,7 +9,7 @@ import { beautifyPastDateRelativeToNow } from '~/utils/date-utils';
 export const getApprovalApplicantSummary = (
   person: InboxPersonByEmail,
 ): string[] => {
-  const { positions, location } = person;
+  const { positions, location, timeZone } = person;
   const appliedAgo = isNonEmptyString(person.applicationDate)
     ? beautifyPastDateRelativeToNow(person.applicationDate)
     : null;
@@ -17,6 +17,7 @@ export const getApprovalApplicantSummary = (
   return [
     isNonEmptyString(positions) ? t`Applied for: ${positions}` : null,
     isNonEmptyString(location) ? t`Lives in: ${location}` : null,
+    isNonEmptyString(timeZone) ? t`Time zone: ${timeZone}` : null,
     isNonEmptyString(appliedAgo) ? t`Applied ${appliedAgo}` : null,
   ].filter(isNonEmptyString);
 };

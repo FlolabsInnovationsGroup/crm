@@ -11,6 +11,7 @@ export type TeamInboxReviewKind =
   | 'STUCK_APPLICANT'
   | 'FORM_1_APPROVAL'
   | 'ORIENTATION_APPROVAL'
+  | 'BOOKING_APPROVAL'
   | 'AUTOMATION_NEEDS_ATTENTION'
   | 'AUTOMATION_SENT_NOT_UPDATED'
   | 'AUTOMATION_FIRST_EMAIL_FAILED'
@@ -29,6 +30,7 @@ const SUBJECT_KINDS: { pattern: RegExp; kind: TeamInboxReviewKind }[] = [
     pattern: /^APPROVAL NEEDED \(orientation\)/i,
     kind: 'ORIENTATION_APPROVAL',
   },
+  { pattern: /^APPROVAL NEEDED \(booking\)/i, kind: 'BOOKING_APPROVAL' },
   { pattern: /^\[Stuck applicant\]/i, kind: 'STUCK_APPLICANT' },
   {
     pattern: /^\[n8n\] Recruitment automation needs attention/i,
@@ -47,6 +49,7 @@ const SUBJECT_KINDS: { pattern: RegExp; kind: TeamInboxReviewKind }[] = [
 const APPROVAL_KINDS: TeamInboxReviewKind[] = [
   'FORM_1_APPROVAL',
   'ORIENTATION_APPROVAL',
+  'BOOKING_APPROVAL',
 ];
 
 const AUTOMATION_ISSUE_KINDS: TeamInboxReviewKind[] = [
