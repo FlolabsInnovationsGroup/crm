@@ -7,6 +7,7 @@ export const MANUAL_REVIEW_SUBJECT_PREFIXES = [
   '[Reply triage]',
   'APPROVAL NEEDED (Form 1)',
   'APPROVAL NEEDED (orientation)',
+  'APPROVAL NEEDED (booking)',
   '[Stuck applicant]',
   '[n8n] Recruitment automation needs attention',
   '[n8n] Email SENT but CRM not updated',

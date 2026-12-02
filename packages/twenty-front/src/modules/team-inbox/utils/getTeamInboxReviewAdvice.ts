@@ -17,6 +17,8 @@ export const getTeamInboxReviewAdvice = (item: TeamInboxReviewItem) => {
       return t`Open the approval page and choose whether to send the Before Meeting email. Nothing is sent until you press Submit.`;
     case 'ORIENTATION_APPROVAL':
       return t`Open the approval page, pick the date, time and Zoom link, then send the invitation. Nothing is sent until you press Submit.`;
+    case 'BOOKING_APPROVAL':
+      return t`Open the approval page, pick the interviewer pair, then send the booking email. Nothing is sent until you press Submit.`;
     case 'AUTOMATION_SENT_NOT_UPDATED':
       return t`The email was sent, but the stage or note was not updated. Set the stage by hand and do not resend.`;
     case 'AUTOMATION_FIRST_EMAIL_FAILED':

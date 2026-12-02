@@ -12,6 +12,7 @@ const APPLICANT_KINDS: TeamInboxReviewKind[] = [
   'STUCK_APPLICANT',
   'FORM_1_APPROVAL',
   'ORIENTATION_APPROVAL',
+  'BOOKING_APPROVAL',
 ];
 
 // n8n sends a separate email for each reply and each approval, so one person

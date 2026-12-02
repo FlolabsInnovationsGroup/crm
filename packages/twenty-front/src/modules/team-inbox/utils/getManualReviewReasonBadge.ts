@@ -26,6 +26,8 @@ export const getManualReviewReasonBadge = (
       return { label: t`Form 1 approval`, tone: 'warn' };
     case 'ORIENTATION_APPROVAL':
       return { label: t`Orientation approval`, tone: 'warn' };
+    case 'BOOKING_APPROVAL':
+      return { label: t`Booking approval`, tone: 'warn' };
     case 'OTHER':
       return null;
     default:

@@ -9,6 +9,7 @@ const person = {
   positions: 'AI/AGI Intern, Operations Intern',
   location: 'London, United Kingdom',
   applicationDate: null,
+  timeZone: '',
 };
 
 describe('getApprovalApplicantSummary', () => {
@@ -16,6 +17,16 @@ describe('getApprovalApplicantSummary', () => {
     expect(getApprovalApplicantSummary(person)).toEqual([
       'Applied for: AI/AGI Intern, Operations Intern',
       'Lives in: London, United Kingdom',
+    ]);
+  });
+
+  it('adds their time zone when it is known', () => {
+    expect(
+      getApprovalApplicantSummary({ ...person, timeZone: 'UTC+02:00' }),
+    ).toEqual([
+      'Applied for: AI/AGI Intern, Operations Intern',
+      'Lives in: London, United Kingdom',
+      'Time zone: UTC+02:00',
     ]);
   });
 
