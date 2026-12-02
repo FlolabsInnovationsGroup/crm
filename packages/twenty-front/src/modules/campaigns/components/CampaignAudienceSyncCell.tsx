@@ -37,6 +37,8 @@ export const CampaignAudienceSyncCell = ({
     tooManyPeople: t`The view matches ${matchedPeople} people; an audience can have up to 100,000.`,
     noValidEmails: t`No one with a valid email address matched.`,
     everyoneOptedOut: t`Everyone who matched has unsubscribed from a list or is blocked.`,
+    optOutCheckNotAllowed: t`The campaign server user cannot read all subscribers, so people who unsubscribed could not be left out. Nothing was imported. Ask an administrator to give its role subscribers:get_all.`,
+    optOutCheckFailed: t`The campaign server's subscribers could not be checked for unsubscribes, so nothing was imported.`,
     unexpected: t`Something went wrong while filling the audience.`,
   };
 
@@ -76,9 +78,19 @@ export const CampaignAudienceSyncCell = ({
     case 'failed': {
       const reason = errorMessages[sync.errorCode ?? 'unexpected'];
 
+      if (sync.listRemoved) {
+        return <StyledText isError>{t`Not created: ${reason}`}</StyledText>;
+      }
+
+      if (!sync.fileSent) {
+        return <StyledText isError>{reason}</StyledText>;
+      }
+
       return (
         <StyledText isError>
-          {sync.listRemoved ? t`Not created: ${reason}` : reason}
+          {audience.source === 'crmView'
+            ? t`${reason} The list was kept and may be partly filled; use Refresh to try again.`
+            : t`${reason} The list was kept and may be partly filled.`}
         </StyledText>
       );
     }

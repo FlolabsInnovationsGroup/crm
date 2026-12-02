@@ -279,6 +279,15 @@ export class CampaignAudienceService {
     return this.toDetails(list, refreshedMapping);
   }
 
+  // A campaign sent to a list still filling would reach only part of it.
+  assertAudiencesReady(listIds: number[]): void {
+    if (listIds.some((listId) => this.isSyncActive(listId))) {
+      throw new UserInputError('Audience still filling', {
+        userFriendlyMessage: msg`An audience is still being filled. Pick it once it has finished.`,
+      });
+    }
+  }
+
   private startSync(target: SyncTarget): void {
     const { list } = target;
 
@@ -292,6 +301,7 @@ export class CampaignAudienceService {
       optedOutCount: 0,
       importedCount: 0,
       listRemoved: false,
+      fileSent: false,
       updatedAt: new Date().toISOString(),
     });
 
@@ -345,6 +355,7 @@ export class CampaignAudienceService {
     const { importedCount } = await this.listmonkImportService.importFile({
       listId: list.id,
       file,
+      onUpload: () => this.updateSync(list.id, { fileSent: true }),
       onProgress: (progress) =>
         this.updateSync(list.id, { importedCount: progress }),
     });
@@ -368,8 +379,13 @@ export class CampaignAudienceService {
       `Audience ${list.id} not filled: ${error instanceof Error ? error.message : String(error)}${isKnown && isDefined(error.detail) ? ` (${error.detail})` : ''}`,
     );
 
+    // Once the file was sent, Listmonk may be adding people even if we saw a
+    // failure, and its subscriber_count can lag, so the list is kept.
+    const fileSent = this.syncs.get(list.id)?.fileSent === true;
     const listRemoved =
-      isNewList && (await this.removeEmptyList(workspaceId, list.id));
+      isNewList &&
+      !fileSent &&
+      (await this.removeUnfilledList(workspaceId, list.id));
 
     this.updateSync(list.id, {
       status: 'failed',
@@ -439,29 +455,16 @@ export class CampaignAudienceService {
     return new Blob(chunks, { type: 'text/csv' });
   }
 
-  private async removeEmptyList(
+  private async removeUnfilledList(
     workspaceId: string,
     listId: number,
   ): Promise<boolean> {
     try {
-      const list =
-        await this.listmonkClientService.request<ListmonkList | null>({
-          method: 'GET',
-          path: `/api/lists/${listId}`,
-          ignoredErrorStatuses: [404],
-        });
-
-      if (isDefined(list) && (list.subscriber_count ?? 0) > 0) {
-        return false;
-      }
-
-      if (isDefined(list)) {
-        await this.listmonkClientService.request({
-          method: 'DELETE',
-          path: `/api/lists/${listId}`,
-        });
-      }
-
+      await this.listmonkClientService.request({
+        method: 'DELETE',
+        path: `/api/lists/${listId}`,
+        ignoredErrorStatuses: [404],
+      });
       await this.campaignAudienceStoreService.removeMapping(
         workspaceId,
         listId,
@@ -470,7 +473,7 @@ export class CampaignAudienceService {
       return true;
     } catch (error) {
       this.logger.warn(
-        `Empty audience ${listId} not removed: ${error instanceof Error ? error.message : String(error)}`,
+        `Unfilled audience ${listId} not removed: ${error instanceof Error ? error.message : String(error)}`,
       );
 
       return false;
@@ -622,13 +625,11 @@ export class CampaignAudienceService {
 
   private validateName(name: string | undefined): string {
     const trimmedName = (name ?? '').trim();
+    const maxLength = CAMPAIGN_AUDIENCE_LIMITS.nameMaxLength;
 
-    if (
-      !isNonEmptyString(trimmedName) ||
-      trimmedName.length > CAMPAIGN_AUDIENCE_LIMITS.nameMaxLength
-    ) {
+    if (!isNonEmptyString(trimmedName) || trimmedName.length > maxLength) {
       throw new UserInputError('Invalid audience name', {
-        userFriendlyMessage: msg`Give the audience a name of up to 200 characters.`,
+        userFriendlyMessage: msg`Give the audience a name of up to ${maxLength} characters.`,
       });
     }
 

@@ -54,10 +54,10 @@ export const CampaignsPage = () => {
     refetchAudiences().catch(() => undefined);
   };
 
-  // The audiences query polls while a list fills, so the picker gets new lists and counts.
+  // Only the audiences query knows which lists are still filling, so nothing is offered until it loads.
   const pickerAudiences = isDefined(audiences)
     ? getPickableCampaignAudiences(audiences)
-    : (overview?.audiences ?? []);
+    : [];
 
   const handleCreated = () => {
     setIsCreating(false);

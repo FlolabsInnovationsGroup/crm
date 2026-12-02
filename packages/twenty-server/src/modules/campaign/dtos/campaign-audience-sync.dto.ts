@@ -35,5 +35,8 @@ export class CampaignAudienceSyncDTO {
   listRemoved: boolean;
 
   @Field()
+  fileSent: boolean;
+
+  @Field()
   updatedAt: string;
 }

@@ -20,6 +20,7 @@ export const GET_CAMPAIGN_AUDIENCES = gql`
         optedOutCount
         importedCount
         listRemoved
+        fileSent
         updatedAt
       }
     }

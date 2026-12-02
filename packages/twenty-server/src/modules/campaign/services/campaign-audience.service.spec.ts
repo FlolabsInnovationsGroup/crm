@@ -109,7 +109,8 @@ describe('CampaignAudienceService', () => {
     });
     importedFiles = [];
     backgroundTasks = [];
-    importFile = jest.fn(async ({ listId, file }) => {
+    importFile = jest.fn(async ({ listId, file, onUpload }) => {
+      onUpload();
       importedFiles.push(await file.text());
       listmonkLists = listmonkLists.map((list) =>
         list.id === listId ? { ...list, subscriber_count: 2 } : list,
@@ -348,6 +349,7 @@ describe('CampaignAudienceService', () => {
     expect(request).toHaveBeenCalledWith({
       method: 'DELETE',
       path: '/api/lists/9',
+      ignoredErrorStatuses: [404],
     });
     expect(await readMappings()).toEqual([]);
     expect(
@@ -399,6 +401,120 @@ describe('CampaignAudienceService', () => {
     ).toMatchObject({
       sync: { errorCode: 'unexpected', errorDetail: null },
     });
+  });
+
+  it('stops the fill and removes the unfilled list when the opt-out read fails', async () => {
+    listOptedOutEmails.mockRejectedValueOnce(
+      new CampaignAudienceSyncException(
+        'optOutCheckNotAllowed',
+        "The Listmonk API user's role lacks subscribers:get_all",
+      ),
+    );
+
+    await service.createFromCsv({
+      workspaceId: WORKSPACE_ID,
+      input: { name: 'Applicants', csv: 'email\nada@example.com\n' },
+    });
+    await waitForBackgroundWork();
+
+    expect(importFile).not.toHaveBeenCalled();
+    expect(await readMappings()).toEqual([]);
+    expect(
+      (await service.listAudiences(WORKSPACE_ID)).find(({ id }) => id === 9),
+    ).toMatchObject({
+      sync: {
+        status: 'failed',
+        errorCode: 'optOutCheckNotAllowed',
+        errorDetail: null,
+        listRemoved: true,
+        fileSent: false,
+      },
+    });
+  });
+
+  it.each([
+    [
+      'the import fails',
+      () =>
+        importFile.mockImplementationOnce(async ({ onUpload }) => {
+          onUpload();
+          throw new CampaignAudienceSyncException('importFailed');
+        }),
+      'importFailed',
+    ],
+    [
+      'the import times out',
+      () =>
+        importFile.mockImplementationOnce(async ({ onUpload }) => {
+          onUpload();
+          throw new CampaignAudienceSyncException('importTimedOut');
+        }),
+      'importTimedOut',
+    ],
+    [
+      'saving the sync time fails',
+      () =>
+        importFile.mockImplementationOnce(async ({ onUpload }) => {
+          onUpload();
+          await writeFile(join(directory, 'audiences.json'), 'not json');
+
+          return { importedCount: 1 };
+        }),
+      'unexpected',
+    ],
+  ])(
+    'keeps a new list once its file was sent, when %s',
+    async (_description, arrange, errorCode) => {
+      arrange();
+
+      await service.createFromCsv({
+        workspaceId: WORKSPACE_ID,
+        input: { name: 'Applicants', csv: 'email\nada@example.com\n' },
+      });
+      await waitForBackgroundWork();
+
+      expect(request).not.toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'DELETE' }),
+      );
+      expect(
+        (await service.listAudiences(WORKSPACE_ID)).find(({ id }) => id === 9),
+      ).toMatchObject({
+        sync: {
+          status: 'failed',
+          errorCode,
+          listRemoved: false,
+          fileSent: true,
+        },
+      });
+    },
+  );
+
+  it('reports whether audiences are still filling, for the campaign form', async () => {
+    let finishImport: () => void = () => undefined;
+
+    importFile.mockImplementationOnce(
+      ({ onUpload }) =>
+        new Promise((resolve) => {
+          onUpload();
+          finishImport = () => resolve({ importedCount: 1 });
+        }),
+    );
+
+    await service.createFromCsv({
+      workspaceId: WORKSPACE_ID,
+      input: { name: 'Applicants', csv: 'email\nada@example.com\n' },
+    });
+    await flushBackgroundWork();
+
+    expect(() => service.assertAudiencesReady([3, 9])).toThrow(
+      'Audience still filling',
+    );
+    expect(() => service.assertAudiencesReady([3])).not.toThrow();
+
+    finishImport();
+    await waitForBackgroundWork();
+
+    expect(() => service.assertAudiencesReady([9])).not.toThrow();
   });
 
   it('refreshes only CRM-view audiences and never removes a refreshed list', async () => {

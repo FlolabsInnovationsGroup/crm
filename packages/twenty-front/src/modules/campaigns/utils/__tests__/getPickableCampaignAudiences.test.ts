@@ -16,6 +16,7 @@ const sync = (
   optedOutCount: 0,
   importedCount: 2,
   listRemoved: false,
+  fileSent: true,
   updatedAt: '2026-12-02T10:00:00.000Z',
   ...changes,
 });

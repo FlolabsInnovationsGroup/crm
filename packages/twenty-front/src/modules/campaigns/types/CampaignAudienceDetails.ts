@@ -15,6 +15,8 @@ export type CampaignAudienceSyncErrorCode =
   | 'tooManyPeople'
   | 'noValidEmails'
   | 'everyoneOptedOut'
+  | 'optOutCheckNotAllowed'
+  | 'optOutCheckFailed'
   | 'unexpected';
 
 export type CampaignAudienceSync = {
@@ -27,6 +29,7 @@ export type CampaignAudienceSync = {
   optedOutCount: number;
   importedCount: number;
   listRemoved: boolean;
+  fileSent: boolean;
   updatedAt: string;
 };
 

@@ -14,6 +14,8 @@ export type CampaignAudienceSyncErrorCode =
   | 'tooManyPeople'
   | 'noValidEmails'
   | 'everyoneOptedOut'
+  | 'optOutCheckNotAllowed'
+  | 'optOutCheckFailed'
   | 'unexpected';
 
 export type CampaignAudienceSync = {
@@ -32,6 +34,8 @@ export type CampaignAudienceSync = {
   importedCount: number;
   // The failed fill had created the list, which was removed again.
   listRemoved: boolean;
+  // The file reached Listmonk, so a failed fill may have added part of it.
+  fileSent: boolean;
   updatedAt: string;
 };
 

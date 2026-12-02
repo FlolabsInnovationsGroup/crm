@@ -62,10 +62,13 @@ export class ListmonkImportService {
   async importFile({
     listId,
     file,
+    onUpload,
     onProgress,
   }: {
     listId: number;
     file: Blob;
+    // Called just before the file is sent; from then on Listmonk may add people.
+    onUpload: () => void;
     onProgress: (importedCount: number) => void;
   }): Promise<{ importedCount: number }> {
     if (isImportRunning(await this.getStatus())) {
@@ -74,6 +77,8 @@ export class ListmonkImportService {
 
     const fileName = buildListmonkImportFileName(listId);
     const countBefore = await this.getListSubscriberCount(listId);
+
+    onUpload();
 
     try {
       await this.listmonkClientService.request({

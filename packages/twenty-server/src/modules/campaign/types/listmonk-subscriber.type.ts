@@ -7,5 +7,10 @@ export type ListmonkSubscriber = {
 
 export type ListmonkSubscriberPage = {
   results: ListmonkSubscriber[] | null;
-  total: number;
+  per_page: number;
+};
+
+// GET /api/profile: the API user with its role's permissions.
+export type ListmonkProfile = {
+  user_role?: { permissions?: string[] | null } | null;
 };

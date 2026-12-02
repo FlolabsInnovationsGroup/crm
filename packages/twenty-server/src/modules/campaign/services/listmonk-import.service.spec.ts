@@ -67,8 +67,13 @@ describe('ListmonkImportService', () => {
       status('finished', 2),
     ];
     const onProgress = jest.fn();
+    const onUpload = jest.fn(() =>
+      expect(request.mock.calls.some(([call]) => call.method === 'POST')).toBe(
+        false,
+      ),
+    );
 
-    const run = service.importFile({ listId: 7, file, onProgress });
+    const run = service.importFile({ listId: 7, file, onUpload, onProgress });
 
     await jest.advanceTimersByTimeAsync(2_000);
 
@@ -90,6 +95,7 @@ describe('ListmonkImportService', () => {
       'email,name\nada@example.com,Ada\n',
     );
     expect(onProgress).toHaveBeenCalledWith(1);
+    expect(onUpload).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -102,7 +108,12 @@ describe('ListmonkImportService', () => {
       listCounts = [0, 2];
 
       await expect(
-        service.importFile({ listId: 7, file, onProgress: jest.fn() }),
+        service.importFile({
+          listId: 7,
+          file,
+          onUpload: jest.fn(),
+          onProgress: jest.fn(),
+        }),
       ).resolves.toEqual({ importedCount: 2 });
     },
   );
@@ -112,17 +123,24 @@ describe('ListmonkImportService', () => {
     listCounts = [0, 0];
 
     await expect(
-      service.importFile({ listId: 7, file, onProgress: jest.fn() }),
+      service.importFile({
+        listId: 7,
+        file,
+        onUpload: jest.fn(),
+        onProgress: jest.fn(),
+      }),
     ).rejects.toMatchObject({ code: 'importFailed' });
   });
 
   it('refuses to start next to a running import', async () => {
     statuses = [status('importing', 0, 'someone-else.csv')];
+    const onUpload = jest.fn();
 
     await expect(
-      service.importFile({ listId: 7, file, onProgress: jest.fn() }),
+      service.importFile({ listId: 7, file, onUpload, onProgress: jest.fn() }),
     ).rejects.toMatchObject({ code: 'importAlreadyRunning' });
     expect(request).toHaveBeenCalledTimes(1);
+    expect(onUpload).not.toHaveBeenCalled();
   });
 
   it('turns Listmonk refusing a second import into a clear error', async () => {
@@ -135,7 +153,12 @@ describe('ListmonkImportService', () => {
     });
 
     await expect(
-      service.importFile({ listId: 7, file, onProgress: jest.fn() }),
+      service.importFile({
+        listId: 7,
+        file,
+        onUpload: jest.fn(),
+        onProgress: jest.fn(),
+      }),
     ).rejects.toEqual(
       new CampaignAudienceSyncException('importAlreadyRunning'),
     );
@@ -145,7 +168,12 @@ describe('ListmonkImportService', () => {
     statuses = [status('none', 0, ''), status('failed')];
 
     await expect(
-      service.importFile({ listId: 7, file, onProgress: jest.fn() }),
+      service.importFile({
+        listId: 7,
+        file,
+        onUpload: jest.fn(),
+        onProgress: jest.fn(),
+      }),
     ).rejects.toEqual(new CampaignAudienceSyncException('importFailed'));
     expect(warn).toHaveBeenCalledWith(
       expect.stringContaining('error: bad row for ada@example.com'),
