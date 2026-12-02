@@ -11,6 +11,7 @@ export const getHelpCenterSendingDomainGuides = (): HelpCenterGuide[] => [
     title: t`Set up a brand sending domain`,
     summary: t`Each brand sends campaigns from its own domain, for example hr@yourbrand.com. Set it up once per brand.`,
     steps: [
+      t`The same steps are shown at the top of Settings > Sending domains.`,
       t`Add the domain: open Settings > Sending domains, type the brand's domain under "Add a domain" and press "Add domain". Its DNS records appear in a few seconds.`,
       t`Open the DNS settings at Dynadot: sign in, go to My Domains > Manage Domains, tick the domain, then choose Action > DNS Settings.`,
       t`Add each record marked Not found as a TXT row. Copy the Name and Value from the CRM table with the copy buttons.`,
@@ -39,7 +40,7 @@ export const getHelpCenterSendingDomainGuides = (): HelpCenterGuide[] => [
     ],
     warning: t`Only edit the TXT records this page lists. Changing other DNS records, such as MX, can stop the brand's normal email.`,
     troubleshooting: [
-      t`The page says the domain "already has an SPF record":edit that record with the value from the table instead of adding a second one, which would break both.`,
+      t`The page says the domain "already has an SPF record": edit that record with the value from the table instead of adding a second one, which would break both.`,
       t`Still Waiting for DNS after an hour: compare the Name and Value at Dynadot with the table, character by character.`,
       t`A sender shows "Reply-to cannot receive mail": the reply-to address has no mailbox. Pick one that receives mail.`,
       t`"Not set up on this server": the campaigns mail server is not connected. Ask an administrator.`,

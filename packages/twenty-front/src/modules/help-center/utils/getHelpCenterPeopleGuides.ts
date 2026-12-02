@@ -20,7 +20,7 @@ export const getHelpCenterPeopleGuides = (): HelpCenterGuide[] => {
       title: t`Stages: the applicant journey`,
       summary: t`Each applicant is one person record. Their Stage tells everyone where they are.`,
       steps: [
-        t`Stages in order: New, Contacted, Before meeting, Saturday meeting (the orientation), Attended, Second meeting, Agreement sent, then Signed (paid or non paid).`,
+        t`Stages in order: New, Contacted, Before meeting, Saturday meeting (the orientation), Attended, Second meeting, Agreement sent, then Signed (paid or non paid). Interested sits outside this path: follow-up forms set it.`,
         t`People can leave the path as No answer, Not interested or Rejected by us.`,
         t`Reminder stages, such as "Reminder after contacted", are set by the automations. Leave them alone.`,
         t`To move a stage from the Team inbox: open the conversation, press "Move stage" in the right column and pick the stage.`,
@@ -29,7 +29,7 @@ export const getHelpCenterPeopleGuides = (): HelpCenterGuide[] => {
       warning: t`Change a stage by hand only to correct a mistake. The automations react to stage changes and may send an email.`,
       troubleshooting: [
         t`"Could not move the stage. Please try again.": reload the page and try again.`,
-        t`Analytics shows "Unmapped: …" for a person: their stage is an old one that is not on the path yet. Tell the CRM admin.`,
+        t`Analytics shows "Unmapped: …" for a person: their stage is not placed on the analytics path. Reminder stages show this way too, which is expected.`,
       ],
       pageLink: openPeople,
     },
@@ -41,7 +41,7 @@ export const getHelpCenterPeopleGuides = (): HelpCenterGuide[] => {
       steps: [
         t`Open People in the sidebar, or use Search, and click the person's name.`,
         t`On the left, Fields: contact details, Stage, Lead Status, Source, Application Date, Last Contacted, payment and meeting fields.`,
-        t`On the right, the tabs: Timeline (everything that happened), Tasks, Notes, Files (signed agreements land here), Emails and Calendar.`,
+        t`On the right, the tabs: Timeline (everything that happened), Forms (which forms they answered, with the answers), Tasks, Notes, Files (signed agreements land here), Emails, Calendar and, where it is switched on, Conversations.`,
         t`Under the fields, the related lists: Applications, Form submissions, Payments, Calendly bookings, Manual review answers and Agreement requests.`,
         t`To filter People, use Filter (for example Stage or Source) and Sort. To keep a filter for the team, save it as a view.`,
       ],

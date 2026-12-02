@@ -9,7 +9,7 @@ export const getHelpCenterFormGuides = (): HelpCenterGuide[] => {
     label: t`Open Form builder`,
     path: getAppPath(AppPath.FormBuilder, { formId: null }),
   };
-  const liveFormWarning = t`Never delete or edit a live application form without approval. FloLabs websites, emails and automations depend on it. Try changes on a new draft form first.`;
+  const liveFormWarning = t`Never delete, edit or unpublish a live application form without approval. FloLabs websites, emails and automations depend on it, and unpublishing breaks every website that embeds it. Try changes on a new draft form first.`;
 
   return [
     {
@@ -21,9 +21,9 @@ export const getHelpCenterFormGuides = (): HelpCenterGuide[] => {
         t`Open Form builder in the sidebar. The left column lists the forms: a green dot is published, a grey dot is a draft.`,
         t`Press "New form", then type the form name at the top. The name stays internal.`,
         t`In the Fields tab, click a field type under "Add a field", for example Short text, Email or Single choice.`,
-        t`Click the new question to edit it: Question, Help text, Required and the options.`,
+        t`Click the new question to edit it: Question, Help text, Required and the options. "Show only when…" and "Make required when…" are in the question's own settings too.`,
         t`Under "Save the answer to", pick the person field the answer fills, or "Only the submission (no person field)".`,
-        t`Use the other tabs as needed: Logic (show or require a question for some answers), Design (colors, logo), Settings (message after submitting, actions after each submission), Responses (answers and Export CSV).`,
+        t`Use the other tabs as needed: Logic (Calculations, Endings, and After submit: update the person, create a task, email the team or reply to the person), Design (themes, colors, logo), Code (your own HTML for the form), Settings (title, introduction, message or redirect after submitting), Responses (answers and Export CSV).`,
         t`Check the Live preview on the right, in Desktop and Phone.`,
         t`Press Save. A new form stays a draft until you publish it. On a published form, Save puts the change live at once.`,
       ],
@@ -68,8 +68,8 @@ export const getHelpCenterFormGuides = (): HelpCenterGuide[] => {
         t`Open the application form in Form builder, Fields tab.`,
         t`Under "Add a field", add a Single choice (or Short text) question, for example "What is your time zone?".`,
         t`Under "Save the answer to", pick the Time zone person field.`,
-        t`Check the Live preview, press Save, then send a test submission with your own email.`,
-        t`Open your test person and check that Time zone is filled.`,
+        t`Check the Live preview, then press Save.`,
+        t`Never send a test submission on the live form. Test the question on a draft copy of the form, with a +crmtest address such as yourname+crmtest@gmail.com, and check that the test person's Time zone is filled.`,
       ],
       warning: liveFormWarning,
       troubleshooting: [

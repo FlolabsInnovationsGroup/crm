@@ -1,15 +1,14 @@
 import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { Fragment } from 'react';
-import { Link } from 'react-router-dom';
 import { isDefined, isNonEmptyArray } from 'twenty-shared/utils';
 import { Callout } from 'twenty-ui/components/feedback';
 import { IconAlertTriangle, IconArrowRight } from 'twenty-ui/icon';
-import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 import { type HelpCenterGuide } from '@/help-center/types/HelpCenterGuide';
 import { getHelpCenterAreaLabel } from '@/help-center/utils/getHelpCenterAreaLabel';
+import { NavigationButton } from '@/ui/input/components/NavigationButton';
 
 const StyledArticle = styled.article`
   color: ${themeCssVariables.font.color.primary};
@@ -124,17 +123,14 @@ export const HelpCenterGuideView = ({ guide }: HelpCenterGuideViewProps) => (
       </StyledTitle>
       <StyledSummary>{guide.summary}</StyledSummary>
       {isDefined(guide.pageLink) && (
-        <Button
+        <NavigationButton
           variant="outline"
           size="sm"
           endIcon={<IconArrowRight />}
-          nativeButton={false}
-          role="link"
-          render={<Link to={guide.pageLink.path} />}
-          href={guide.pageLink.path}
+          to={guide.pageLink.path}
         >
           {guide.pageLink.label}
-        </Button>
+        </NavigationButton>
       )}
     </StyledHeader>
     <StyledSection>

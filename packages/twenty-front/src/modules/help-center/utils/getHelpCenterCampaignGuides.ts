@@ -44,6 +44,7 @@ export const getHelpCenterCampaignGuides = (): HelpCenterGuide[] => {
           meaning: t`The numbers for each campaign. They refresh when you reopen the page.`,
         },
       ],
+      warning: t`Start and Resume send to everyone in the audience. Cancel acts at once, with no confirmation. Start small: see "Why send in small batches".`,
       troubleshooting: [
         t`There is no "New campaign" button: you need a verified sending domain and at least one audience that has finished filling.`,
         t`"Campaigns are not set up": the campaign server is not connected. Ask an administrator.`,

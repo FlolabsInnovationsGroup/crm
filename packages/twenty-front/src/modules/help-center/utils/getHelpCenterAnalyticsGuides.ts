@@ -11,7 +11,7 @@ export const getHelpCenterAnalyticsGuides = (): HelpCenterGuide[] => [
     summary: t`Analytics answers "where is everyone, and where do we lose them?".`,
     steps: [
       t`Open Analytics in the sidebar. "Last updated …" at the top right says how fresh the numbers are.`,
-      t`Set the filters at the top: Dates, Track, Program, Source and Status. They apply to every view.`,
+      t`Set the filters at the top: Dates, Track, Program, Source and Status. They apply to every view except Reports.`,
       t`Pick a view in the tabs: Overview, Funnel, Tracks & sources, Trends or Reports.`,
       t`Press "Show numbers" under a chart to see the exact figures.`,
       t`To find who needs a nudge, open Overview and look at "People to follow up".`,
@@ -41,7 +41,7 @@ export const getHelpCenterAnalyticsGuides = (): HelpCenterGuide[] => [
     ],
     troubleshooting: [
       t`"No successful sync in the last hour. Numbers may be out of date.": tell the CRM admin.`,
-      t`"Unmapped: …" or "Not mapped": old stages not yet placed on the path. Those people are not counted as active.`,
+      t`"Unmapped: …" or "Not mapped": stages not placed on the analytics path, including the reminder stages. Those people are not counted as active.`,
       t`A rate is empty or marked "still in progress": people need time to reach the next stage before they count.`,
       t`People imported from HubSpot count in totals, never in rates.`,
       t`"No people match these filters": press "Reset filters".`,

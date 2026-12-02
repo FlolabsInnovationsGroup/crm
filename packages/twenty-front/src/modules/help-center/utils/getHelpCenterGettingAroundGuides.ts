@@ -18,7 +18,7 @@ export const getHelpCenterGettingAroundGuides = (): HelpCenterGuide[] => [
       t`Analytics: where every applicant is and where we lose them. Only people allowed to export data see it.`,
       t`Help: these guides. Every FloLabs page also has a "?" button next to its title that opens the guide for that page.`,
       t`To find a person or a record fast, press Search (the magnifier at the top of the sidebar) and type a name or an email.`,
-      t`To open Settings, click the workspace name at the top of the sidebar and choose Settings.`,
+      t`To open Settings, choose Settings in the switcher at the top of the sidebar, next to Home and AI. On a phone it is in the workspace menu.`,
     ],
     troubleshooting: [
       t`A tool is missing from your sidebar: you do not have the permission for it. Ask an admin.`,

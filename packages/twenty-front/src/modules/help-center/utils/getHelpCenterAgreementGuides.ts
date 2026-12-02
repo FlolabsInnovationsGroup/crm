@@ -34,10 +34,10 @@ export const getHelpCenterAgreementGuides = (): HelpCenterGuide[] => {
       id: 'agreements-follow-status',
       area: 'AGREEMENTS',
       title: t`Follow an agreement until it is signed`,
-      summary: t`Where an agreement is, the countersign email to hr@, and where the signed copy ends up.`,
+      summary: t`Where an agreement is, the countersign email to the FloLabs signer, and where the signed copy ends up.`,
       steps: [
         t`Open Agreements and find the row under "Recent agreements". The Status column says where it is.`,
-        t`When the intern has signed, hr@ gets an email "Countersign: <name> signed <document>" with the FloLabs signing link. Open it and sign for FloLabs.`,
+        t`When the intern has signed, hr@ sends "Countersign: <name> signed <document>" to the FloLabs signer the administrator set up. Only that person, signed in to the signing site, can sign for FloLabs. The email also shows in hr@'s sent mail.`,
         t`When both have signed, the signed PDFs ("Signed - …") and the "Signing certificate" are attached to the person. Open the person, then the Files tab.`,
         t`The intern is emailed a signed copy with the certificate.`,
         t`Statuses update by themselves within seconds. Press "Check status" on a row to ask the signing site again.`,
@@ -50,7 +50,7 @@ export const getHelpCenterAgreementGuides = (): HelpCenterGuide[] => {
         },
         {
           term: t`Waiting for FloLabs`,
-          meaning: t`The intern signed. FloLabs must countersign from the email to hr@.`,
+          meaning: t`The intern signed. The FloLabs signer must countersign from the "Countersign" email.`,
         },
         {
           term: t`Signed`,
@@ -66,7 +66,7 @@ export const getHelpCenterAgreementGuides = (): HelpCenterGuide[] => {
         },
       ],
       troubleshooting: [
-        t`The countersign email is not in the Team inbox: search hr@ for "Countersign", or press "Resend email" on the row.`,
+        t`The FloLabs signer cannot find the countersign email: press "Resend email" on the row. A copy is in hr@'s sent mail.`,
         t`Signed, but no files on the person: wait a minute and reload. If they are still missing, tell the CRM admin.`,
         t`Agreement requests in the sidebar keeps the full record of every agreement ever sent.`,
       ],

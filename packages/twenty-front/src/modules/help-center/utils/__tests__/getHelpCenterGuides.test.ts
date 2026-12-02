@@ -42,7 +42,7 @@ describe('getHelpCenterGuides', () => {
 
     formGuides.forEach((guide) =>
       expect(guide.warning).toContain(
-        'Never delete or edit a live application form',
+        'Never delete, edit or unpublish a live application form',
       ),
     );
   });
