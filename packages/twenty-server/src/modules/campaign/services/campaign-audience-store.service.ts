@@ -63,6 +63,13 @@ export class CampaignAudienceStoreService {
     );
   }
 
+  async removeMapping(workspaceId: string, listId: number): Promise<void> {
+    await this.updateMappings(
+      this.getDirectoryOrThrow(workspaceId),
+      (mappings) => mappings.filter((mapping) => mapping.listId !== listId),
+    );
+  }
+
   async markSynced({
     workspaceId,
     listId,

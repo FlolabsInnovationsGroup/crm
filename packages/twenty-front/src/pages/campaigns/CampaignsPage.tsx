@@ -2,7 +2,7 @@ import { styled } from '@linaria/react';
 import { t } from '@lingui/core/macro';
 import { useState } from 'react';
 import { SettingsPath } from 'twenty-shared/types';
-import { getSettingsPath } from 'twenty-shared/utils';
+import { getSettingsPath, isDefined } from 'twenty-shared/utils';
 import { Section } from 'twenty-ui/components/layout';
 import { IconPlus, IconSend } from 'twenty-ui/icon';
 import { Button } from 'twenty-ui/primitives/input';
@@ -18,6 +18,7 @@ import { useCampaignsOverview } from '@/campaigns/hooks/useCampaignsOverview';
 import { campaignBrandFilterState } from '@/campaigns/states/campaignBrandFilterState';
 import { filterCampaignsByDomain } from '@/campaigns/utils/filterCampaignsByDomain';
 import { getCampaignBrandDomains } from '@/campaigns/utils/getCampaignBrandDomains';
+import { getPickableCampaignAudiences } from '@/campaigns/utils/getPickableCampaignAudiences';
 import { useSendingBrands } from '@/settings/sending-domains/hooks/useSendingBrands';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
@@ -54,14 +55,9 @@ export const CampaignsPage = () => {
   };
 
   // The audiences query polls while a list fills, so the picker gets new lists and counts.
-  const pickerAudiences =
-    audiences?.map(({ id, name, subscriberCount }) => ({
-      id,
-      name,
-      subscriberCount,
-    })) ??
-    overview?.audiences ??
-    [];
+  const pickerAudiences = isDefined(audiences)
+    ? getPickableCampaignAudiences(audiences)
+    : (overview?.audiences ?? []);
 
   const handleCreated = () => {
     setIsCreating(false);

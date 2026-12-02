@@ -13,19 +13,25 @@ export type CampaignAudienceSyncErrorCode =
   | 'viewUnavailable'
   | 'tooManyPeople'
   | 'noValidEmails'
+  | 'everyoneOptedOut'
   | 'unexpected';
 
 export type CampaignAudienceSync = {
   status: CampaignAudienceSyncStatus;
   errorCode: CampaignAudienceSyncErrorCode | null;
-  // Untranslated detail, such as the last line of Listmonk's import log.
+  // Curated by the server for known codes only; raw errors stay in the server log.
   errorDetail: string | null;
   // Rows read from the view or the file.
   matchedCount: number;
-  // Valid, deduplicated addresses sent to Listmonk.
+  // Valid, deduplicated, not opted-out addresses sent to Listmonk.
   queuedCount: number;
+  // Rows without a valid or unique email.
   skippedCount: number;
+  // Blocklisted, or unsubscribed from any Listmonk list.
+  optedOutCount: number;
   importedCount: number;
+  // The failed fill had created the list, which was removed again.
+  listRemoved: boolean;
   updatedAt: string;
 };
 

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { type UserWorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { CampaignAudienceSyncException } from 'src/modules/campaign/exceptions/campaign-audience-sync.exception';
 import {
+  type CampaignAudiencePeopleReader,
   type CampaignAudiencePeopleService,
   type CampaignAudiencePersonPage,
 } from 'src/modules/campaign/services/campaign-audience-people.service';
@@ -14,6 +15,7 @@ import { CampaignAudienceStoreService } from 'src/modules/campaign/services/camp
 import { CampaignAudienceService } from 'src/modules/campaign/services/campaign-audience.service';
 import { type ListmonkClientService } from 'src/modules/campaign/services/listmonk-client.service';
 import { type ListmonkImportService } from 'src/modules/campaign/services/listmonk-import.service';
+import { type ListmonkOptOutService } from 'src/modules/campaign/services/listmonk-opt-out.service';
 
 const WORKSPACE_ID = 'workspace-id';
 const VIEW_ID = '20202020-0000-4000-8000-000000000002';
@@ -25,41 +27,52 @@ const AUTH_CONTEXT = {
   workspaceMemberId: 'workspace-member-id',
 } as unknown as UserWorkspaceAuthContext;
 
+const ADA = { email: 'ada@example.com', name: 'Ada Lovelace' };
+const BOB = { email: 'bob@example.com', name: 'Bob' };
+const BLOCKED = { email: 'blocked@example.com', name: 'Blocked' };
+
+const buildReader = (
+  pages: CampaignAudiencePersonPage[],
+  overrides: Partial<CampaignAudiencePeopleReader> = {},
+): CampaignAudiencePeopleReader => ({
+  totalCount: pages.reduce((count, page) => count + page.members.length, 0),
+  hasMorePages: pages.length > 1,
+  firstPageValidCount: (pages[0]?.members ?? []).filter(Boolean).length,
+  pages: (async function* () {
+    yield* pages;
+  })(),
+  ...overrides,
+});
+
 const flushBackgroundWork = () =>
   new Promise((resolve) => setImmediate(resolve));
 
 describe('CampaignAudienceService', () => {
   let directory: string;
+  let listmonkLists: { id: number; name: string; subscriber_count: number }[];
   let request: jest.Mock;
   let importFile: jest.Mock;
   let assertNoOutsideImport: jest.Mock;
+  let listOptedOutEmails: jest.Mock;
   let resolveView: jest.Mock;
-  let readPeople: jest.Mock;
+  let openPeople: jest.Mock;
   let importedFiles: string[];
   let backgroundTasks: Promise<unknown>[];
   let service: CampaignAudienceService;
 
-  const mockListmonkLists = (lists: { id: number; name: string }[]) => {
-    request.mockImplementation(async ({ method, path, body }) => {
-      if (method === 'GET' && path.startsWith('/api/lists?')) {
-        return {
-          results: lists.map((list) => ({ ...list, subscriber_count: 3 })),
-        };
-      }
-      if (method === 'GET' && path.startsWith('/api/lists/')) {
-        return { id: 9, name: 'Applicants', subscriber_count: 3 };
-      }
-      if (method === 'POST' && path === '/api/lists') {
-        return { id: 9, name: body.name, subscriber_count: 0 };
-      }
-      throw new Error(`Unexpected ${method} ${path}`);
-    });
-  };
+  const readMappings = async () =>
+    JSON.parse(await readFile(join(directory, 'audiences.json'), 'utf8'));
 
   const waitForBackgroundWork = async () => {
     await Promise.allSettled(backgroundTasks);
     await flushBackgroundWork();
+    await flushBackgroundWork();
   };
+
+  const createListCalls = () =>
+    request.mock.calls.filter(
+      ([{ method, path }]) => method === 'POST' && path === '/api/lists',
+    );
 
   beforeEach(async () => {
     jest.useRealTimers();
@@ -68,22 +81,50 @@ describe('CampaignAudienceService', () => {
     process.env.FLOLABS_SENDING_DOMAINS_WORKSPACE_ID = WORKSPACE_ID;
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 
-    request = jest.fn();
+    listmonkLists = [{ id: 3, name: 'Internal test', subscriber_count: 3 }];
+    request = jest.fn(async ({ method, path, body }) => {
+      if (method === 'GET' && path.startsWith('/api/lists?')) {
+        return { results: listmonkLists };
+      }
+      if (method === 'GET' && path.startsWith('/api/lists/')) {
+        const id = Number(path.split('/').pop());
+
+        return listmonkLists.find((list) => list.id === id) ?? null;
+      }
+      if (method === 'POST' && path === '/api/lists') {
+        const list = { id: 9, name: body.name, subscriber_count: 0 };
+
+        listmonkLists = [...listmonkLists, list];
+
+        return list;
+      }
+      if (method === 'DELETE' && path.startsWith('/api/lists/')) {
+        const id = Number(path.split('/').pop());
+
+        listmonkLists = listmonkLists.filter((list) => list.id !== id);
+
+        return true;
+      }
+      throw new Error(`Unexpected ${method} ${path}`);
+    });
     importedFiles = [];
     backgroundTasks = [];
-    importFile = jest.fn(async ({ filePath }) => {
-      importedFiles.push(await readFile(filePath, 'utf8'));
+    importFile = jest.fn(async ({ listId, file }) => {
+      importedFiles.push(await file.text());
+      listmonkLists = listmonkLists.map((list) =>
+        list.id === listId ? { ...list, subscriber_count: 2 } : list,
+      );
 
-      return { name: 'file.csv', total: 2, imported: 2, status: 'finished' };
+      return { importedCount: 2 };
     });
     assertNoOutsideImport = jest.fn().mockResolvedValue(undefined);
+    listOptedOutEmails = jest.fn().mockResolvedValue(new Set([BLOCKED.email]));
     resolveView = jest.fn().mockResolvedValue({
       viewName: 'Applied in November',
       filter: {},
       queryRunnerContext: {},
     });
-    readPeople = jest.fn();
-    mockListmonkLists([{ id: 3, name: 'Internal test' }]);
+    openPeople = jest.fn();
 
     service = new CampaignAudienceService(
       { isConfigured: () => true, request } as unknown as ListmonkClientService,
@@ -98,8 +139,9 @@ describe('CampaignAudienceService', () => {
           return run;
         },
       } as unknown as ListmonkImportService,
+      { listOptedOutEmails } as unknown as ListmonkOptOutService,
       new CampaignAudienceStoreService(),
-      { resolveView, readPeople } as unknown as CampaignAudiencePeopleService,
+      { resolveView, openPeople } as unknown as CampaignAudiencePeopleService,
     );
   });
 
@@ -110,25 +152,21 @@ describe('CampaignAudienceService', () => {
     await rm(directory, { recursive: true, force: true });
   });
 
-  it('creates a private single opt-in list from a CSV and imports its valid rows', async () => {
+  it('creates a private single opt-in list from a CSV and imports its valid rows, leaving out opted-out people', async () => {
     const audience = await service.createFromCsv({
       workspaceId: WORKSPACE_ID,
       input: {
         name: '  Spring applicants ',
-        csv: 'email;name\nada@example.com;Ada\nADA@example.com;Ada\nbad;Bob\nbob@example.com;Bob\n',
+        csv: 'email;name\nada@example.com;Ada\nADA@example.com;Ada\nbad;Bob\nbob@example.com;Bob\nBlocked@example.com;Blocked\n',
       },
     });
 
     expect(audience).toMatchObject({ id: 9, source: 'csv' });
-    expect(request).toHaveBeenCalledWith({
-      method: 'POST',
-      path: '/api/lists',
-      body: {
-        name: 'Spring applicants',
-        type: 'private',
-        optin: 'single',
-        tags: [],
-      },
+    expect(createListCalls()[0][0].body).toEqual({
+      name: 'Spring applicants',
+      type: 'private',
+      optin: 'single',
+      tags: [],
     });
 
     await waitForBackgroundWork();
@@ -136,24 +174,22 @@ describe('CampaignAudienceService', () => {
     expect(importedFiles).toEqual([
       'email,name\nada@example.com,Ada\nbob@example.com,Bob\n',
     ]);
-    expect(importFile).toHaveBeenCalledWith(
-      expect.objectContaining({ listId: 9 }),
+
+    const listed = (await service.listAudiences(WORKSPACE_ID)).find(
+      ({ id }) => id === 9,
     );
 
-    mockListmonkLists([{ id: 9, name: 'Spring applicants' }]);
-
-    const [listed] = await service.listAudiences(WORKSPACE_ID);
-
     expect(listed).toMatchObject({
-      id: 9,
       source: 'csv',
       lastSyncedAt: expect.any(String),
       sync: {
         status: 'finished',
-        matchedCount: 4,
+        matchedCount: 5,
         queuedCount: 2,
         skippedCount: 2,
+        optedOutCount: 1,
         importedCount: 2,
+        listRemoved: false,
       },
     });
   });
@@ -186,21 +222,39 @@ describe('CampaignAudienceService', () => {
     ).rejects.toThrow('not set up');
   });
 
-  it('fills an audience from a People view, skipping people without a usable email', async () => {
-    readPeople.mockImplementation(
-      async function* (): AsyncGenerator<CampaignAudiencePersonPage> {
-        yield {
-          totalCount: 4,
-          members: [{ email: 'ada@example.com', name: 'Ada Lovelace' }, null],
-        };
-        yield {
-          totalCount: 4,
-          members: [
-            { email: 'ada@example.com', name: 'Ada L.' },
-            { email: 'bob@example.com', name: 'Bob' },
-          ],
-        };
-      },
+  it('lets only one of two concurrent creates with the same name through', async () => {
+    let releaseFirst: () => void = () => undefined;
+
+    assertNoOutsideImport.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (releaseFirst = resolve)),
+    );
+
+    const first = service.createFromCsv({
+      workspaceId: WORKSPACE_ID,
+      input: { name: 'Applicants', csv: 'email\nada@example.com\n' },
+    });
+
+    await flushBackgroundWork();
+
+    await expect(
+      service.createFromCsv({
+        workspaceId: WORKSPACE_ID,
+        input: { name: 'APPLICANTS', csv: 'email\nbob@example.com\n' },
+      }),
+    ).rejects.toThrow('already used');
+
+    releaseFirst();
+    await expect(first).resolves.toMatchObject({ id: 9 });
+    expect(createListCalls()).toHaveLength(1);
+    await waitForBackgroundWork();
+  });
+
+  it('fills an audience from a People view, skipping invalid, duplicate and opted-out people', async () => {
+    openPeople.mockResolvedValue(
+      buildReader([
+        { members: [ADA, null] },
+        { members: [{ ...ADA, name: 'Ada L.' }, BOB, BLOCKED] },
+      ]),
     );
 
     await service.createFromView({
@@ -216,45 +270,138 @@ describe('CampaignAudienceService', () => {
     expect(importedFiles).toEqual([
       'email,name\nada@example.com,Ada Lovelace\nbob@example.com,Bob\n',
     ]);
-
-    mockListmonkLists([{ id: 9, name: 'November applicants' }]);
-
-    await expect(service.listAudiences(WORKSPACE_ID)).resolves.toMatchObject([
-      {
-        source: 'crmView',
-        viewId: VIEW_ID,
-        viewName: 'Applied in November',
-        sync: {
-          status: 'finished',
-          matchedCount: 4,
-          queuedCount: 2,
-          skippedCount: 2,
-        },
+    expect(
+      (await service.listAudiences(WORKSPACE_ID)).find(({ id }) => id === 9),
+    ).toMatchObject({
+      source: 'crmView',
+      viewId: VIEW_ID,
+      viewName: 'Applied in November',
+      sync: {
+        status: 'finished',
+        matchedCount: 5,
+        queuedCount: 2,
+        skippedCount: 2,
+        optedOutCount: 1,
       },
-    ]);
+    });
   });
 
-  it('checks the view and the import slot before creating the list', async () => {
-    resolveView.mockRejectedValueOnce(
-      new CampaignAudienceSyncException('viewUnavailable'),
+  it.each([
+    [
+      'an unavailable view',
+      () =>
+        resolveView.mockRejectedValueOnce(
+          new CampaignAudienceSyncException('viewUnavailable'),
+        ),
+      'People view unavailable',
+    ],
+    [
+      'a view over the limit',
+      () =>
+        openPeople.mockRejectedValueOnce(
+          new CampaignAudienceSyncException('tooManyPeople', '120000'),
+        ),
+      'Too many people',
+    ],
+    [
+      'a view that matches no one',
+      () => openPeople.mockResolvedValueOnce(buildReader([])),
+      'No one with a valid email',
+    ],
+    [
+      'a single page without a valid email',
+      () =>
+        openPeople.mockResolvedValueOnce(buildReader([{ members: [null] }])),
+      'No one with a valid email',
+    ],
+    [
+      'a missing record permission',
+      () => openPeople.mockRejectedValueOnce(new Error('Permission denied')),
+      'Permission denied',
+    ],
+  ])(
+    'refuses %s in the request, before creating a list',
+    async (_description, arrange, message) => {
+      arrange();
+
+      await expect(
+        service.createFromView({
+          authContext: AUTH_CONTEXT,
+          input: { name: 'Applicants', viewId: VIEW_ID },
+        }),
+      ).rejects.toThrow(message);
+      expect(createListCalls()).toHaveLength(0);
+    },
+  );
+
+  it('removes a list it created when the fill fails with nobody imported', async () => {
+    importFile.mockRejectedValueOnce(
+      new CampaignAudienceSyncException('importAlreadyRunning'),
     );
 
-    await expect(
-      service.createFromView({
-        authContext: AUTH_CONTEXT,
-        input: { name: 'Applicants', viewId: VIEW_ID },
-      }),
-    ).rejects.toThrow('People view unavailable');
-    expect(request).not.toHaveBeenCalled();
+    await service.createFromCsv({
+      workspaceId: WORKSPACE_ID,
+      input: { name: 'Applicants', csv: 'email\nada@example.com\n' },
+    });
+    await waitForBackgroundWork();
+
+    expect(request).toHaveBeenCalledWith({
+      method: 'DELETE',
+      path: '/api/lists/9',
+    });
+    expect(await readMappings()).toEqual([]);
+    expect(
+      (await service.listAudiences(WORKSPACE_ID)).find(({ id }) => id === 9),
+    ).toMatchObject({
+      name: 'Applicants',
+      subscriberCount: 0,
+      sync: {
+        status: 'failed',
+        errorCode: 'importAlreadyRunning',
+        errorDetail: null,
+        listRemoved: true,
+      },
+    });
   });
 
-  it('refreshes only CRM-view audiences, with the view as it is now', async () => {
-    readPeople.mockImplementation(async function* () {
-      yield {
-        totalCount: 1,
-        members: [{ email: 'ada@example.com', name: 'Ada' }],
-      };
+  it('removes the new list when everyone in it opted out', async () => {
+    await service.createFromCsv({
+      workspaceId: WORKSPACE_ID,
+      input: { name: 'Applicants', csv: 'email\nblocked@example.com\n' },
     });
+    await waitForBackgroundWork();
+
+    expect(importFile).not.toHaveBeenCalled();
+    expect(
+      (await service.listAudiences(WORKSPACE_ID)).find(({ id }) => id === 9),
+    ).toMatchObject({
+      sync: { errorCode: 'everyoneOptedOut', listRemoved: true },
+    });
+  });
+
+  it('keeps raw errors in the server log only', async () => {
+    listOptedOutEmails.mockRejectedValueOnce(
+      new Error('connect ECONNREFUSED 10.0.0.5:9000'),
+    );
+
+    await service.createFromCsv({
+      workspaceId: WORKSPACE_ID,
+      input: { name: 'Applicants', csv: 'email\nada@example.com\n' },
+    });
+    await waitForBackgroundWork();
+
+    expect(importFile).not.toHaveBeenCalled();
+    expect(Logger.prototype.warn).toHaveBeenCalledWith(
+      expect.stringContaining('ECONNREFUSED'),
+    );
+    expect(
+      (await service.listAudiences(WORKSPACE_ID)).find(({ id }) => id === 9),
+    ).toMatchObject({
+      sync: { errorCode: 'unexpected', errorDetail: null },
+    });
+  });
+
+  it('refreshes only CRM-view audiences and never removes a refreshed list', async () => {
     await service.createFromCsv({
       workspaceId: WORKSPACE_ID,
       input: { name: 'From a file', csv: 'email\nada@example.com\n' },
@@ -265,16 +412,26 @@ describe('CampaignAudienceService', () => {
       service.refreshFromView({ authContext: AUTH_CONTEXT, listId: 9 }),
     ).rejects.toThrow('not made from a CRM view');
 
+    listmonkLists = listmonkLists.filter(({ id }) => id !== 9);
+    openPeople.mockResolvedValueOnce(buildReader([{ members: [ADA] }]));
     await service.createFromView({
       authContext: AUTH_CONTEXT,
       input: { name: 'Applicants', viewId: VIEW_ID },
     });
     await waitForBackgroundWork();
+
     resolveView.mockResolvedValueOnce({
       viewName: 'Applied in December',
       filter: {},
       queryRunnerContext: {},
     });
+    openPeople.mockResolvedValueOnce(buildReader([{ members: [BOB] }]));
+    importFile.mockRejectedValueOnce(
+      new CampaignAudienceSyncException('importFailed'),
+    );
+    listmonkLists = listmonkLists.map((list) =>
+      list.id === 9 ? { ...list, subscriber_count: 0 } : list,
+    );
 
     const refreshed = await service.refreshFromView({
       authContext: AUTH_CONTEXT,
@@ -283,17 +440,16 @@ describe('CampaignAudienceService', () => {
 
     expect(refreshed).toMatchObject({ viewName: 'Applied in December' });
     await waitForBackgroundWork();
-    expect(importFile).toHaveBeenCalledTimes(3);
-    expect(assertNoOutsideImport).toHaveBeenCalledTimes(3);
+    expect(request).not.toHaveBeenCalledWith(
+      expect.objectContaining({ method: 'DELETE' }),
+    );
+    expect(await readMappings()).toEqual([
+      expect.objectContaining({ listId: 9, source: 'crmView' }),
+    ]);
   });
 
   it('refuses to refresh an audience that is still filling', async () => {
-    readPeople.mockImplementation(async function* () {
-      yield {
-        totalCount: 1,
-        members: [{ email: 'ada@example.com', name: 'Ada' }],
-      };
-    });
+    openPeople.mockResolvedValue(buildReader([{ members: [ADA] }]));
     importFile.mockImplementationOnce(() => new Promise(() => undefined));
 
     await service.createFromView({
@@ -305,26 +461,6 @@ describe('CampaignAudienceService', () => {
     await expect(
       service.refreshFromView({ authContext: AUTH_CONTEXT, listId: 9 }),
     ).rejects.toThrow('already updating');
-  });
-
-  it('records why a fill failed', async () => {
-    importFile.mockRejectedValueOnce(
-      new CampaignAudienceSyncException('importAlreadyRunning'),
-    );
-
-    await service.createFromCsv({
-      workspaceId: WORKSPACE_ID,
-      input: { name: 'Applicants', csv: 'email\nada@example.com\n' },
-    });
-    await waitForBackgroundWork();
-    mockListmonkLists([{ id: 9, name: 'Applicants' }]);
-
-    await expect(service.listAudiences(WORKSPACE_ID)).resolves.toMatchObject([
-      {
-        lastSyncedAt: null,
-        sync: { status: 'failed', errorCode: 'importAlreadyRunning' },
-      },
-    ]);
   });
 
   it('creates no list while audiences.json is unreadable', async () => {

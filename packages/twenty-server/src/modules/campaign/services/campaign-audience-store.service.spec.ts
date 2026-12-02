@@ -91,6 +91,14 @@ describe('CampaignAudienceStoreService', () => {
     expect(await readdir(directory)).toEqual(['audiences.json']);
   });
 
+  it('removes one mapping', async () => {
+    await service.saveMapping(WORKSPACE_ID, VIEW_MAPPING);
+    await service.saveMapping(WORKSPACE_ID, { ...VIEW_MAPPING, listId: 5 });
+    await service.removeMapping(WORKSPACE_ID, 4);
+
+    expect(await readAudiencesFile()).toEqual([{ ...VIEW_MAPPING, listId: 5 }]);
+  });
+
   it('keeps every write when they run at the same time', async () => {
     await Promise.all(
       [1, 2, 3, 4, 5].map((listId) =>

@@ -27,13 +27,16 @@ export const CampaignAudienceSyncCell = ({
   const { t } = useLingui();
   const { sync, lastSyncedAt } = audience;
 
+  const matchedPeople = sync?.errorDetail ?? t`more than 100,000`;
+
   const errorMessages: Record<CampaignAudienceSyncErrorCode, string> = {
     importAlreadyRunning: t`Another import was running on the campaign server. Try again in a few minutes.`,
     importFailed: t`The campaign server could not import the addresses.`,
     importTimedOut: t`The import is taking long. Check again later.`,
     viewUnavailable: t`The People view no longer exists or is not shared with you.`,
-    tooManyPeople: t`The view matches more than 100,000 people. Narrow its filters.`,
+    tooManyPeople: t`The view matches ${matchedPeople} people; an audience can have up to 100,000.`,
     noValidEmails: t`No one with a valid email address matched.`,
+    everyoneOptedOut: t`Everyone who matched has unsubscribed from a list or is blocked.`,
     unexpected: t`Something went wrong while filling the audience.`,
   };
 
@@ -47,7 +50,13 @@ export const CampaignAudienceSyncCell = ({
     return <StyledText>{t`Updated ${updatedAgo}`}</StyledText>;
   }
 
-  const { matchedCount, queuedCount, skippedCount, importedCount } = sync;
+  const {
+    matchedCount,
+    queuedCount,
+    skippedCount,
+    optedOutCount,
+    importedCount,
+  } = sync;
 
   switch (sync.status) {
     case 'queued':
@@ -61,16 +70,17 @@ export const CampaignAudienceSyncCell = ({
     case 'finished':
       return (
         <StyledText>
-          {skippedCount > 0
-            ? t`Added ${queuedCount} addresses, skipped ${skippedCount} without a valid or unique email`
-            : t`Added ${queuedCount} addresses`}
+          {t`Sent ${queuedCount} addresses. Left out ${optedOutCount} who unsubscribed from a list or are blocked, and ${skippedCount} without a valid or unique email.`}
         </StyledText>
       );
-    case 'failed':
+    case 'failed': {
+      const reason = errorMessages[sync.errorCode ?? 'unexpected'];
+
       return (
-        <StyledText isError title={sync.errorDetail ?? undefined}>
-          {errorMessages[sync.errorCode ?? 'unexpected']}
+        <StyledText isError>
+          {sync.listRemoved ? t`Not created: ${reason}` : reason}
         </StyledText>
       );
+    }
   }
 };

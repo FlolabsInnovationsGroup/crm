@@ -16,6 +16,7 @@ import { CampaignBrandTemplateService } from 'src/modules/campaign/services/camp
 import { CampaignService } from 'src/modules/campaign/services/campaign.service';
 import { ListmonkClientService } from 'src/modules/campaign/services/listmonk-client.service';
 import { ListmonkImportService } from 'src/modules/campaign/services/listmonk-import.service';
+import { ListmonkOptOutService } from 'src/modules/campaign/services/listmonk-opt-out.service';
 import { SendingDomainModule } from 'src/modules/sending-domain/sending-domain.module';
 
 @Module({
@@ -36,6 +37,7 @@ import { SendingDomainModule } from 'src/modules/sending-domain/sending-domain.m
     // ViewModule does not export it; it is stateless, so a local instance is safe.
     ViewQueryParamsService,
     ListmonkImportService,
+    ListmonkOptOutService,
     CampaignAudienceStoreService,
     CampaignAudiencePeopleService,
     CampaignAudienceService,

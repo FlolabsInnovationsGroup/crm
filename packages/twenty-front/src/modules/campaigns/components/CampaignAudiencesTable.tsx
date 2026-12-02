@@ -85,16 +85,17 @@ export const CampaignAudiencesTable = ({
               <CampaignAudienceSyncCell audience={audience} />
             </TableCell>
             <TableCell align="right">
-              {audience.source === 'crmView' && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  startIcon={<IconRefresh />}
-                  loading={isSyncing}
-                  disabled={isSyncing || refresh.loading}
-                  onClick={() => handleRefresh(audience)}
-                >{t`Refresh`}</Button>
-              )}
+              {audience.source === 'crmView' &&
+                audience.sync?.listRemoved !== true && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    startIcon={<IconRefresh />}
+                    loading={isSyncing}
+                    disabled={isSyncing || refresh.loading}
+                    onClick={() => handleRefresh(audience)}
+                  >{t`Refresh`}</Button>
+                )}
             </TableCell>
           </TableRow>
         );

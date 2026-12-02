@@ -1,9 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { mkdtemp, open, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-
 import { msg } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
@@ -18,12 +14,14 @@ import { type CreateCampaignAudienceFromViewInput } from 'src/modules/campaign/d
 import { CampaignAudienceSyncException } from 'src/modules/campaign/exceptions/campaign-audience-sync.exception';
 import {
   CampaignAudiencePeopleService,
+  type CampaignAudiencePeopleReader,
   type CampaignAudiencePersonPage,
   type CampaignAudiencePersonQuery,
 } from 'src/modules/campaign/services/campaign-audience-people.service';
 import { CampaignAudienceStoreService } from 'src/modules/campaign/services/campaign-audience-store.service';
 import { ListmonkClientService } from 'src/modules/campaign/services/listmonk-client.service';
 import { ListmonkImportService } from 'src/modules/campaign/services/listmonk-import.service';
+import { ListmonkOptOutService } from 'src/modules/campaign/services/listmonk-opt-out.service';
 import { type CampaignAudienceMapping } from 'src/modules/campaign/types/campaign-audience-mapping.type';
 import { type CampaignAudienceSync } from 'src/modules/campaign/types/campaign-audience-sync.type';
 import { type ListmonkListBody } from 'src/modules/campaign/types/listmonk-import.type';
@@ -44,8 +42,21 @@ const ACTIVE_SYNC_STATUSES: CampaignAudienceSync['status'][] = [
   'importing',
 ];
 
-// Mutations create the Listmonk list and return; the list fills in the
-// background and the page polls getCampaignAudiences for its progress.
+type SyncTarget = {
+  workspaceId: string;
+  list: ListmonkList;
+  mapping: CampaignAudienceMapping;
+  // Only a list this fill created is removed again when the fill fails empty.
+  isNewList: boolean;
+  pages:
+    | AsyncIterable<CampaignAudiencePersonPage>
+    | CampaignAudiencePersonPage[];
+  // The CSV path counts its own invalid and duplicate rows while parsing.
+  csvCounts?: { matchedCount: number; skippedCount: number };
+};
+
+// Mutations check what they can, create the Listmonk list and return; the
+// list fills in the background and the page polls getCampaignAudiences.
 @Injectable()
 export class CampaignAudienceService {
   private readonly logger = new Logger(CampaignAudienceService.name);
@@ -53,9 +64,18 @@ export class CampaignAudienceService {
   // Per process: lost on restart, when Refresh fills a CRM audience again.
   private readonly syncs = new Map<number, CampaignAudienceSync>();
 
+  private readonly removedAudiences = new Map<
+    number,
+    { audience: CampaignAudienceDetailsDTO; removedAt: number }
+  >();
+
+  // Lowercased names between the duplicate check and the list's creation.
+  private readonly namesBeingCreated = new Set<string>();
+
   constructor(
     private readonly listmonkClientService: ListmonkClientService,
     private readonly listmonkImportService: ListmonkImportService,
+    private readonly listmonkOptOutService: ListmonkOptOutService,
     private readonly campaignAudienceStoreService: CampaignAudienceStoreService,
     private readonly campaignAudiencePeopleService: CampaignAudiencePeopleService,
   ) {}
@@ -75,12 +95,15 @@ export class CampaignAudienceService {
       this.campaignAudienceStoreService.listMappings(workspaceId),
     ]);
 
-    return lists.results.map((list) =>
-      this.toDetails(
-        list,
-        mappings.find((mapping) => mapping.listId === list.id) ?? null,
+    return [
+      ...lists.results.map((list) =>
+        this.toDetails(
+          list,
+          mappings.find((mapping) => mapping.listId === list.id) ?? null,
+        ),
       ),
-    );
+      ...this.listRecentlyRemovedAudiences(),
+    ];
   }
 
   async listPeopleViews(
@@ -106,34 +129,36 @@ export class CampaignAudienceService {
     await this.campaignAudienceStoreService.assertWritable(workspaceId);
 
     const name = this.validateName(input.name);
-    const query = await this.resolveViewOrThrow(authContext, input.viewId);
 
-    await this.listmonkImportService.assertNoOutsideImport();
+    return this.withReservedName(name, async () => {
+      await this.assertNameIsFree(name);
 
-    const list = await this.createList(name);
-    const mapping: CampaignAudienceMapping = {
-      listId: list.id,
-      source: 'crmView',
-      viewId: input.viewId,
-      viewName: query.viewName,
-      createdAt: new Date().toISOString(),
-      lastSyncedAt: null,
-    };
+      const query = await this.resolveViewOrThrow(authContext, input.viewId);
+      const reader = await this.openPeopleOrThrow(query);
 
-    await this.campaignAudienceStoreService.saveMapping(workspaceId, mapping);
-    this.startSync({
-      workspaceId,
-      listId: list.id,
-      viewName: query.viewName,
-      writeMembers: (filePath) =>
-        this.writeMembers({
-          listId: list.id,
-          filePath,
-          pages: this.campaignAudiencePeopleService.readPeople(query),
-        }),
+      await this.listmonkImportService.assertNoOutsideImport();
+
+      const list = await this.createList(name);
+      const mapping: CampaignAudienceMapping = {
+        listId: list.id,
+        source: 'crmView',
+        viewId: input.viewId,
+        viewName: query.viewName,
+        createdAt: new Date().toISOString(),
+        lastSyncedAt: null,
+      };
+
+      await this.campaignAudienceStoreService.saveMapping(workspaceId, mapping);
+      this.startSync({
+        workspaceId,
+        list,
+        mapping,
+        isNewList: true,
+        pages: reader.pages,
+      });
+
+      return this.toDetails(list, mapping);
     });
-
-    return this.toDetails(list, mapping);
   }
 
   async createFromCsv({
@@ -159,38 +184,35 @@ export class CampaignAudienceService {
       });
     }
 
-    await this.listmonkImportService.assertNoOutsideImport();
+    return this.withReservedName(name, async () => {
+      await this.assertNameIsFree(name);
+      await this.listmonkImportService.assertNoOutsideImport();
 
-    const list = await this.createList(name);
-    const mapping: CampaignAudienceMapping = {
-      listId: list.id,
-      source: 'csv',
-      viewId: null,
-      viewName: null,
-      createdAt: new Date().toISOString(),
-      lastSyncedAt: null,
-    };
-    const skippedRowCount =
-      parsedCsv.invalidRowCount + parsedCsv.duplicateCount;
+      const list = await this.createList(name);
+      const mapping: CampaignAudienceMapping = {
+        listId: list.id,
+        source: 'csv',
+        viewId: null,
+        viewName: null,
+        createdAt: new Date().toISOString(),
+        lastSyncedAt: null,
+      };
 
-    await this.campaignAudienceStoreService.saveMapping(workspaceId, mapping);
-    this.startSync({
-      workspaceId,
-      listId: list.id,
-      writeMembers: async (filePath) => {
-        await this.writeMembers({
-          listId: list.id,
-          filePath,
-          pages: [{ members: parsedCsv.members, totalCount: 0 }],
-        });
-        this.updateSync(list.id, {
+      await this.campaignAudienceStoreService.saveMapping(workspaceId, mapping);
+      this.startSync({
+        workspaceId,
+        list,
+        mapping,
+        isNewList: true,
+        pages: [{ members: parsedCsv.members }],
+        csvCounts: {
           matchedCount: parsedCsv.rowCount,
-          skippedCount: skippedRowCount,
-        });
-      },
-    });
+          skippedCount: parsedCsv.invalidRowCount + parsedCsv.duplicateCount,
+        },
+      });
 
-    return this.toDetails(list, mapping);
+      return this.toDetails(list, mapping);
+    });
   }
 
   // Adds people who now match the view; never removes anyone or changes a subscription.
@@ -228,6 +250,7 @@ export class CampaignAudienceService {
     }
 
     const query = await this.resolveViewOrThrow(authContext, mapping.viewId);
+    const reader = await this.openPeopleOrThrow(query);
 
     await this.listmonkImportService.assertNoOutsideImport();
 
@@ -243,139 +266,232 @@ export class CampaignAudienceService {
       });
     }
 
+    const refreshedMapping = { ...mapping, viewName: query.viewName };
+
     this.startSync({
       workspaceId,
-      listId,
-      viewName: query.viewName,
-      writeMembers: (filePath) =>
-        this.writeMembers({
-          listId,
-          filePath,
-          pages: this.campaignAudiencePeopleService.readPeople(query),
-        }),
+      list,
+      mapping: refreshedMapping,
+      isNewList: false,
+      pages: reader.pages,
     });
 
-    return this.toDetails(list, { ...mapping, viewName: query.viewName });
+    return this.toDetails(list, refreshedMapping);
   }
 
-  private startSync({
-    workspaceId,
-    listId,
-    viewName,
-    writeMembers,
-  }: {
-    workspaceId: string;
-    listId: number;
-    viewName?: string;
-    writeMembers: (filePath: string) => Promise<void>;
-  }): void {
-    this.syncs.set(listId, {
+  private startSync(target: SyncTarget): void {
+    const { list } = target;
+
+    this.syncs.set(list.id, {
       status: 'queued',
       errorCode: null,
       errorDetail: null,
       matchedCount: 0,
       queuedCount: 0,
       skippedCount: 0,
+      optedOutCount: 0,
       importedCount: 0,
+      listRemoved: false,
       updatedAt: new Date().toISOString(),
     });
 
+    // Failures are handled inside the queued task, so the next import waits for the cleanup.
     this.listmonkImportService
       .enqueue(async () => {
-        const directory = await mkdtemp(join(tmpdir(), 'crm-audience-'));
-        const filePath = join(directory, 'audience.csv');
-
         try {
-          this.updateSync(listId, { status: 'collecting' });
-          await writeMembers(filePath);
-
-          if (this.syncs.get(listId)?.queuedCount === 0) {
-            throw new CampaignAudienceSyncException('noValidEmails');
-          }
-
-          this.updateSync(listId, { status: 'importing' });
-
-          const result = await this.listmonkImportService.importFile({
-            listId,
-            filePath,
-            onProgress: (status) =>
-              this.updateSync(listId, { importedCount: status.imported }),
-          });
-
-          await this.campaignAudienceStoreService.markSynced({
-            workspaceId,
-            listId,
-            viewName,
-            syncedAt: new Date().toISOString(),
-          });
-          this.updateSync(listId, {
-            status: 'finished',
-            importedCount: result.imported,
-          });
-        } finally {
-          await rm(directory, { recursive: true, force: true });
+          await this.fillList(target);
+        } catch (error) {
+          await this.handleFailedFill(target, error);
         }
       })
-      .catch((error: unknown) => {
-        const isKnown = error instanceof CampaignAudienceSyncException;
-
-        this.logger.warn(
-          `Audience ${listId} not filled: ${error instanceof Error ? error.message : String(error)}`,
-        );
-        this.updateSync(listId, {
-          status: 'failed',
-          errorCode: isKnown ? error.code : 'unexpected',
-          errorDetail: isKnown
-            ? error.detail
-            : error instanceof Error
-              ? error.message
-              : null,
-        });
-      });
+      .catch((error: unknown) =>
+        this.logger.error(
+          `Audience ${list.id} fill crashed: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
   }
 
-  // Writes the import file page by page, so only the seen addresses stay in memory.
-  private async writeMembers({
-    listId,
-    filePath,
+  private async fillList({
+    workspaceId,
+    list,
+    mapping,
     pages,
+    csvCounts,
+  }: SyncTarget): Promise<void> {
+    this.updateSync(list.id, { status: 'collecting' });
+
+    const optedOutEmails =
+      await this.listmonkOptOutService.listOptedOutEmails();
+    const file = await this.buildImportFile({
+      listId: list.id,
+      pages,
+      optedOutEmails,
+    });
+
+    if (isDefined(csvCounts)) {
+      this.updateSync(list.id, csvCounts);
+    }
+
+    const sync = this.syncs.get(list.id);
+
+    if (sync?.queuedCount === 0) {
+      throw new CampaignAudienceSyncException(
+        sync.optedOutCount > 0 ? 'everyoneOptedOut' : 'noValidEmails',
+      );
+    }
+
+    this.updateSync(list.id, { status: 'importing' });
+
+    const { importedCount } = await this.listmonkImportService.importFile({
+      listId: list.id,
+      file,
+      onProgress: (progress) =>
+        this.updateSync(list.id, { importedCount: progress }),
+    });
+
+    await this.campaignAudienceStoreService.markSynced({
+      workspaceId,
+      listId: list.id,
+      viewName: mapping.viewName ?? undefined,
+      syncedAt: new Date().toISOString(),
+    });
+    this.updateSync(list.id, { status: 'finished', importedCount });
+  }
+
+  private async handleFailedFill(
+    { workspaceId, list, mapping, isNewList }: SyncTarget,
+    error: unknown,
+  ): Promise<void> {
+    const isKnown = error instanceof CampaignAudienceSyncException;
+
+    this.logger.warn(
+      `Audience ${list.id} not filled: ${error instanceof Error ? error.message : String(error)}${isKnown && isDefined(error.detail) ? ` (${error.detail})` : ''}`,
+    );
+
+    const listRemoved =
+      isNewList && (await this.removeEmptyList(workspaceId, list.id));
+
+    this.updateSync(list.id, {
+      status: 'failed',
+      errorCode: isKnown ? error.code : 'unexpected',
+      // The matched count is the only detail worded for people.
+      errorDetail:
+        isKnown && error.code === 'tooManyPeople' ? error.detail : null,
+      listRemoved,
+    });
+
+    if (listRemoved) {
+      this.removedAudiences.set(list.id, {
+        audience: { ...this.toDetails(list, mapping), subscriberCount: 0 },
+        removedAt: Date.now(),
+      });
+    }
+  }
+
+  // Built in memory (a 50,000-row file is a few MB) so no copy is left on disk.
+  private async buildImportFile({
+    listId,
+    pages,
+    optedOutEmails,
   }: {
     listId: number;
-    filePath: string;
-    pages:
-      | AsyncIterable<CampaignAudiencePersonPage>
-      | CampaignAudiencePersonPage[];
-  }): Promise<void> {
-    const file = await open(filePath, 'w');
+    pages: SyncTarget['pages'];
+    optedOutEmails: Set<string>;
+  }): Promise<Blob> {
+    const chunks = [CAMPAIGN_AUDIENCE_CSV_HEADER];
     const seenEmails = new Set<string>();
     let matchedCount = 0;
+    let skippedCount = 0;
+    let optedOutCount = 0;
+    let queuedCount = 0;
 
-    try {
-      await file.write(CAMPAIGN_AUDIENCE_CSV_HEADER);
+    for await (const page of pages) {
+      let chunk = '';
 
-      for await (const page of pages) {
-        let chunk = '';
+      for (const member of page.members) {
+        matchedCount++;
 
-        for (const member of page.members) {
-          if (!isDefined(member) || seenEmails.has(member.email)) {
-            continue;
-          }
-
-          seenEmails.add(member.email);
-          chunk += formatCampaignAudienceCsvLine(member);
+        if (!isDefined(member) || seenEmails.has(member.email)) {
+          skippedCount++;
+          continue;
         }
 
-        await file.write(chunk);
-        matchedCount += page.members.length;
-        this.updateSync(listId, {
-          matchedCount,
-          queuedCount: seenEmails.size,
-          skippedCount: matchedCount - seenEmails.size,
+        seenEmails.add(member.email);
+
+        if (optedOutEmails.has(member.email)) {
+          optedOutCount++;
+          continue;
+        }
+
+        queuedCount++;
+        chunk += formatCampaignAudienceCsvLine(member);
+      }
+
+      chunks.push(chunk);
+      this.updateSync(listId, {
+        matchedCount,
+        skippedCount,
+        optedOutCount,
+        queuedCount,
+      });
+    }
+
+    return new Blob(chunks, { type: 'text/csv' });
+  }
+
+  private async removeEmptyList(
+    workspaceId: string,
+    listId: number,
+  ): Promise<boolean> {
+    try {
+      const list =
+        await this.listmonkClientService.request<ListmonkList | null>({
+          method: 'GET',
+          path: `/api/lists/${listId}`,
+          ignoredErrorStatuses: [404],
+        });
+
+      if (isDefined(list) && (list.subscriber_count ?? 0) > 0) {
+        return false;
+      }
+
+      if (isDefined(list)) {
+        await this.listmonkClientService.request({
+          method: 'DELETE',
+          path: `/api/lists/${listId}`,
         });
       }
-    } finally {
-      await file.close();
+
+      await this.campaignAudienceStoreService.removeMapping(
+        workspaceId,
+        listId,
+      );
+
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Empty audience ${listId} not removed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+
+      return false;
     }
+  }
+
+  private listRecentlyRemovedAudiences(): CampaignAudienceDetailsDTO[] {
+    const oldestShown =
+      Date.now() -
+      CAMPAIGN_AUDIENCE_LIMITS.removedAudienceVisibleInMilliseconds;
+
+    for (const [listId, { removedAt }] of this.removedAudiences) {
+      if (removedAt < oldestShown) {
+        this.removedAudiences.delete(listId);
+      }
+    }
+
+    return [...this.removedAudiences.values()].map(({ audience }) => ({
+      ...audience,
+      sync: this.syncs.get(audience.id) ?? audience.sync,
+    }));
   }
 
   private updateSync(
@@ -399,6 +515,41 @@ export class CampaignAudienceService {
     return isDefined(status) && ACTIVE_SYNC_STATUSES.includes(status);
   }
 
+  private async withReservedName<TResult>(
+    name: string,
+    create: () => Promise<TResult>,
+  ): Promise<TResult> {
+    const key = name.toLowerCase();
+
+    if (this.namesBeingCreated.has(key)) {
+      throw this.buildNameTakenError(name);
+    }
+
+    this.namesBeingCreated.add(key);
+
+    try {
+      return await create();
+    } finally {
+      this.namesBeingCreated.delete(key);
+    }
+  }
+
+  private async assertNameIsFree(name: string): Promise<void> {
+    const { results: lists } = await this.listmonkClientService.request<
+      ListmonkPage<ListmonkList>
+    >({ method: 'GET', path: '/api/lists?per_page=all' });
+
+    if (lists.some((list) => list.name.toLowerCase() === name.toLowerCase())) {
+      throw this.buildNameTakenError(name);
+    }
+  }
+
+  private buildNameTakenError(name: string): UserInputError {
+    return new UserInputError('Audience name already used', {
+      userFriendlyMessage: msg`An audience named "${name}" already exists. Pick another name.`,
+    });
+  }
+
   private async resolveViewOrThrow(
     authContext: UserWorkspaceAuthContext,
     viewId: string,
@@ -419,17 +570,42 @@ export class CampaignAudienceService {
     }
   }
 
-  private async createList(name: string): Promise<ListmonkList> {
-    const { results: lists } = await this.listmonkClientService.request<
-      ListmonkPage<ListmonkList>
-    >({ method: 'GET', path: '/api/lists?per_page=all' });
+  // Record permission errors pass through to the resolver's filters.
+  private async openPeopleOrThrow(
+    query: CampaignAudiencePersonQuery,
+  ): Promise<CampaignAudiencePeopleReader> {
+    let reader: CampaignAudiencePeopleReader;
 
-    if (lists.some((list) => list.name.toLowerCase() === name.toLowerCase())) {
-      throw new UserInputError('Audience name already used', {
-        userFriendlyMessage: msg`An audience named "${name}" already exists. Pick another name.`,
+    try {
+      reader = await this.campaignAudiencePeopleService.openPeople(query);
+    } catch (error) {
+      if (
+        error instanceof CampaignAudienceSyncException &&
+        error.code === 'tooManyPeople'
+      ) {
+        const matchedCount = error.detail ?? '';
+
+        throw new UserInputError('Too many people in the view', {
+          userFriendlyMessage: msg`The view matches ${matchedCount} people; an audience can have up to 100,000. Narrow its filters.`,
+        });
+      }
+
+      throw error;
+    }
+
+    if (
+      reader.totalCount === 0 ||
+      (!reader.hasMorePages && reader.firstPageValidCount === 0)
+    ) {
+      throw new UserInputError('No one with a valid email in the view', {
+        userFriendlyMessage: msg`No one in this view has a valid primary email.`,
       });
     }
 
+    return reader;
+  }
+
+  private createList(name: string): Promise<ListmonkList> {
     const body: ListmonkListBody = {
       name,
       type: 'private',

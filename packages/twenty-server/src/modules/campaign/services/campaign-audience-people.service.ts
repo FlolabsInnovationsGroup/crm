@@ -13,6 +13,7 @@ import { isDefined } from 'twenty-shared/utils';
 
 import { CommonFindManyQueryRunnerService } from 'src/engine/api/common/common-query-runners/common-find-many-query-runner.service';
 import { type CommonBaseQueryRunnerContext } from 'src/engine/api/common/types/common-base-query-runner-context.type';
+import { type CommonFindManyOutput } from 'src/engine/api/common/types/common-find-many-output.type';
 import { withWorkspaceAuthContext } from 'src/engine/core-modules/auth/storage/workspace-auth-context.storage';
 import { type UserWorkspaceAuthContext } from 'src/engine/core-modules/auth/types/workspace-auth-context.type';
 import { CommonApiContextBuilderService } from 'src/engine/core-modules/record-crud/services/common-api-context-builder.service';
@@ -44,7 +45,13 @@ export type CampaignAudiencePersonQuery = {
 export type CampaignAudiencePersonPage = {
   // Null for a person without a valid primary email.
   members: (CampaignAudienceMember | null)[];
+};
+
+export type CampaignAudiencePeopleReader = {
   totalCount: number;
+  hasMorePages: boolean;
+  firstPageValidCount: number;
+  pages: AsyncIterable<CampaignAudiencePersonPage>;
 };
 
 // Resolves a saved People view with the same shared filter logic the People
@@ -161,70 +168,95 @@ export class CampaignAudiencePeopleService {
     };
   }
 
-  // Cursor pages keep memory flat however many people match.
-  async *readPeople(
+  // Reads the first page now, so a missing permission or a view over the
+  // limit fails the request; the rest is read later, page by page.
+  async openPeople(
     query: CampaignAudiencePersonQuery,
+  ): Promise<CampaignAudiencePeopleReader> {
+    const firstPage = await this.readPage(query, undefined);
+    const totalCount = Number(firstPage.totalCount ?? firstPage.records.length);
+
+    if (totalCount > CAMPAIGN_AUDIENCE_LIMITS.crmMaxPeople) {
+      throw new CampaignAudienceSyncException(
+        'tooManyPeople',
+        String(totalCount),
+      );
+    }
+
+    return {
+      totalCount,
+      hasMorePages: firstPage.pageInfo.hasNextPage,
+      firstPageValidCount: firstPage.records
+        .map(mapPersonToAudienceMember)
+        .filter(isDefined).length,
+      pages: this.readPages(query, firstPage),
+    };
+  }
+
+  // Cursor pages keep memory flat however many people match.
+  private async *readPages(
+    query: CampaignAudiencePersonQuery,
+    firstPage: CommonFindManyOutput,
   ): AsyncGenerator<CampaignAudiencePersonPage> {
     const maxPageCount = Math.ceil(
       CAMPAIGN_AUDIENCE_LIMITS.crmMaxPeople /
         CAMPAIGN_AUDIENCE_LIMITS.personPageSize,
     );
+    let page = firstPage;
     let after: string | undefined;
-    let totalCount = 0;
 
-    for (let pageIndex = 0; pageIndex < maxPageCount; pageIndex++) {
-      const { results } = await withWorkspaceAuthContext(
-        query.queryRunnerContext.authContext,
-        () =>
-          this.commonFindManyQueryRunnerService.execute(
-            {
-              filter: query.filter,
-              selectedFields: {
-                ...(pageIndex === 0 && { totalCount: true }),
-                edges: {
-                  node: {
-                    id: true,
-                    emails: { primaryEmail: true },
-                    name: { firstName: true, lastName: true },
-                  },
-                },
-              },
-              first: CAMPAIGN_AUDIENCE_LIMITS.personPageSize,
-              after,
-            },
-            query.queryRunnerContext,
-          ),
-      );
+    for (let pageIndex = 1; ; pageIndex++) {
+      yield { members: page.records.map(mapPersonToAudienceMember) };
 
-      const { records, pageInfo } = results;
+      const { hasNextPage, endCursor } = page.pageInfo;
 
-      if (pageIndex === 0) {
-        totalCount = Number(results.totalCount ?? records.length);
-
-        if (totalCount > CAMPAIGN_AUDIENCE_LIMITS.crmMaxPeople) {
-          throw new CampaignAudienceSyncException(
-            'tooManyPeople',
-            String(totalCount),
-          );
-        }
-      }
-
-      yield { members: records.map(mapPersonToAudienceMember), totalCount };
-
-      if (!pageInfo.hasNextPage) {
+      if (!hasNextPage) {
         return;
       }
 
-      if (!isDefined(pageInfo.endCursor) || pageInfo.endCursor === after) {
+      if (!isDefined(endCursor) || endCursor === after) {
         throw new CampaignAudienceSyncException(
           'unexpected',
           'People pagination did not advance',
         );
       }
 
-      after = pageInfo.endCursor;
-    }
+      if (pageIndex >= maxPageCount) {
+        throw new CampaignAudienceSyncException('tooManyPeople');
+      }
 
-    throw new CampaignAudienceSyncException('tooManyPeople');
+      after = endCursor;
+      page = await this.readPage(query, after);
+    }
+  }
+
+  private async readPage(
+    query: CampaignAudiencePersonQuery,
+    after: string | undefined,
+  ): Promise<CommonFindManyOutput> {
+    const { results } = await withWorkspaceAuthContext(
+      query.queryRunnerContext.authContext,
+      () =>
+        this.commonFindManyQueryRunnerService.execute(
+          {
+            filter: query.filter,
+            selectedFields: {
+              ...(!isDefined(after) && { totalCount: true }),
+              edges: {
+                node: {
+                  id: true,
+                  emails: { primaryEmail: true },
+                  name: { firstName: true, lastName: true },
+                },
+              },
+            },
+            first: CAMPAIGN_AUDIENCE_LIMITS.personPageSize,
+            after,
+          },
+          query.queryRunnerContext,
+        ),
+    );
+
+    return results;
   }
 }

@@ -1,15 +1,15 @@
-import { Injectable } from '@nestjs/common';
-
-import { openAsBlob } from 'node:fs';
+import { Injectable, Logger } from '@nestjs/common';
 
 import { msg } from '@lingui/core/macro';
 import { isNonEmptyString, isString } from '@sniptt/guards';
+import { isDefined } from 'twenty-shared/utils';
 
 import { UserInputError } from 'src/engine/core-modules/graphql/utils/graphql-errors.util';
 import { CAMPAIGN_AUDIENCE_LIMITS } from 'src/modules/campaign/constants/campaign-audience-limits.constant';
 import { CampaignAudienceSyncException } from 'src/modules/campaign/exceptions/campaign-audience-sync.exception';
 import { ListmonkClientService } from 'src/modules/campaign/services/listmonk-client.service';
 import { type ListmonkImportStatus } from 'src/modules/campaign/types/listmonk-import.type';
+import { type ListmonkList } from 'src/modules/campaign/types/listmonk.type';
 import { buildListmonkImportForm } from 'src/modules/campaign/utils/build-listmonk-import-form.util';
 
 const IMPORT_PATH = '/api/import/subscribers';
@@ -20,10 +20,15 @@ const isImportRunning = ({ status }: ListmonkImportStatus): boolean =>
 const wait = (milliseconds: number) =>
   new Promise((resolve) => setTimeout(resolve, milliseconds));
 
+export const buildListmonkImportFileName = (listId: number): string =>
+  `crm-audience-${listId}.csv`;
+
 // Listmonk runs one subscriber import at a time for the whole server, so the
 // CRM queues its own imports and refuses to start next to one begun in Listmonk.
 @Injectable()
 export class ListmonkImportService {
+  private readonly logger = new Logger(ListmonkImportService.name);
+
   private queue: Promise<unknown> = Promise.resolve();
 
   private queuedTaskCount = 0;
@@ -56,28 +61,25 @@ export class ListmonkImportService {
 
   async importFile({
     listId,
-    filePath,
+    file,
     onProgress,
   }: {
     listId: number;
-    filePath: string;
-    onProgress: (status: ListmonkImportStatus) => void;
-  }): Promise<ListmonkImportStatus> {
+    file: Blob;
+    onProgress: (importedCount: number) => void;
+  }): Promise<{ importedCount: number }> {
     if (isImportRunning(await this.getStatus())) {
       throw new CampaignAudienceSyncException('importAlreadyRunning');
     }
 
-    const form = buildListmonkImportForm({
-      listId,
-      file: await openAsBlob(filePath, { type: 'text/csv' }),
-      fileName: `crm-audience-${listId}.csv`,
-    });
+    const fileName = buildListmonkImportFileName(listId);
+    const countBefore = await this.getListSubscriberCount(listId);
 
     try {
       await this.listmonkClientService.request({
         method: 'POST',
         path: IMPORT_PATH,
-        body: form,
+        body: buildListmonkImportForm({ listId, file, fileName }),
         timeoutInMilliseconds:
           CAMPAIGN_AUDIENCE_LIMITS.importUploadTimeoutInMilliseconds,
       });
@@ -89,31 +91,44 @@ export class ListmonkImportService {
       throw error;
     }
 
-    return this.waitForImport(onProgress);
+    return this.waitForImport({ listId, fileName, countBefore, onProgress });
   }
 
-  private async waitForImport(
-    onProgress: (status: ListmonkImportStatus) => void,
-  ): Promise<ListmonkImportStatus> {
+  // Listmonk keeps one status for the last import only, so a status for another
+  // file, or "none" after a reset, means ours ended; the list count tells how.
+  private async waitForImport({
+    listId,
+    fileName,
+    countBefore,
+    onProgress,
+  }: {
+    listId: number;
+    fileName: string;
+    countBefore: number;
+    onProgress: (importedCount: number) => void;
+  }): Promise<{ importedCount: number }> {
     const deadline =
       Date.now() + CAMPAIGN_AUDIENCE_LIMITS.importMaxWaitInMilliseconds;
 
     for (;;) {
       const status = await this.getStatus();
 
-      onProgress(status);
+      if (status.name !== fileName || status.status === 'none') {
+        return this.confirmByListCount(listId, countBefore);
+      }
 
       if (status.status === 'finished') {
-        return status;
+        return { importedCount: status.imported };
       }
 
-      // "none" means the import was stopped and cleared in Listmonk.
-      if (status.status === 'failed' || status.status === 'none') {
-        throw new CampaignAudienceSyncException(
-          'importFailed',
-          await this.getLastLogLine(),
+      if (status.status === 'failed') {
+        this.logger.warn(
+          `Listmonk import of ${fileName} failed: ${(await this.getLastLogLine()) ?? 'no log line'}`,
         );
+        throw new CampaignAudienceSyncException('importFailed');
       }
+
+      onProgress(status.imported);
 
       if (Date.now() >= deadline) {
         throw new CampaignAudienceSyncException('importTimedOut');
@@ -121,6 +136,30 @@ export class ListmonkImportService {
 
       await wait(CAMPAIGN_AUDIENCE_LIMITS.importPollIntervalInMilliseconds);
     }
+  }
+
+  // A list that had subscribers keeps them, so only an empty list proves a failure.
+  private async confirmByListCount(
+    listId: number,
+    countBefore: number,
+  ): Promise<{ importedCount: number }> {
+    const countAfter = await this.getListSubscriberCount(listId);
+
+    if (countAfter === 0) {
+      throw new CampaignAudienceSyncException('importFailed');
+    }
+
+    return { importedCount: Math.max(countAfter - countBefore, 0) };
+  }
+
+  private async getListSubscriberCount(listId: number): Promise<number> {
+    const list = await this.listmonkClientService.request<ListmonkList | null>({
+      method: 'GET',
+      path: `/api/lists/${listId}`,
+      ignoredErrorStatuses: [404],
+    });
+
+    return isDefined(list) ? (list.subscriber_count ?? 0) : 0;
   }
 
   private getStatus(): Promise<ListmonkImportStatus> {

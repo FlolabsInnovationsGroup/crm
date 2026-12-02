@@ -26,7 +26,13 @@ export class CampaignAudienceSyncDTO {
   skippedCount: number;
 
   @Field(() => Int)
+  optedOutCount: number;
+
+  @Field(() => Int)
   importedCount: number;
+
+  @Field()
+  listRemoved: boolean;
 
   @Field()
   updatedAt: string;

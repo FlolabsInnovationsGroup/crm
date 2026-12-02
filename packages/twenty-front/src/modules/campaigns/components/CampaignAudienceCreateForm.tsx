@@ -140,7 +140,7 @@ export const CampaignAudienceCreateForm = ({
     isNonEmptyString(trimmedName) &&
     (mode === 'crmView' ? isNonEmptyString(viewId) : isCsvReady);
   const isLoading = createFromView.loading || createFromCsv.loading;
-  const successMessage = t`Audience created. People are added in the background; the list below shows the progress.`;
+  const successMessage = t`Audience created. People are added in the background; the list below shows the progress. It can be picked for a campaign once it has finished.`;
 
   const handleCreate = async () => {
     if (!isComplete) {
@@ -194,7 +194,7 @@ export const CampaignAudienceCreateForm = ({
     <Section.Root>
       <Section.Header
         title={t`New audience`}
-        description={t`Creates a list on the campaign server. Unsubscribed and blocked people stay that way.`}
+        description={t`Creates a list on the campaign server. Anyone who unsubscribed from any campaign list, or is blocked, is left out.`}
       />
       <StyledForm>
         <StyledRow>
@@ -231,7 +231,7 @@ export const CampaignAudienceCreateForm = ({
                 (view) => ({ value: view.id, label: view.name }),
               )}
             />
-            <StyledHint>{t`Everyone the view shows now with a primary email. Refresh adds people who match later; nobody is removed.`}</StyledHint>
+            <StyledHint>{t`Everyone the view shows now who has a valid primary email, except people who unsubscribed from any campaign list or are blocked. Refresh adds people who match later and never removes anyone.`}</StyledHint>
           </>
         ) : (
           <>

@@ -14,6 +14,7 @@ export type CampaignAudienceSyncErrorCode =
   | 'viewUnavailable'
   | 'tooManyPeople'
   | 'noValidEmails'
+  | 'everyoneOptedOut'
   | 'unexpected';
 
 export type CampaignAudienceSync = {
@@ -23,7 +24,9 @@ export type CampaignAudienceSync = {
   matchedCount: number;
   queuedCount: number;
   skippedCount: number;
+  optedOutCount: number;
   importedCount: number;
+  listRemoved: boolean;
   updatedAt: string;
 };
 

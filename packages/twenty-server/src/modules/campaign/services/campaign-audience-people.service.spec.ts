@@ -243,7 +243,7 @@ describe('CampaignAudiencePeopleService', () => {
     );
   });
 
-  describe('readPeople', () => {
+  describe('openPeople', () => {
     const QUERY = {
       viewName: 'Applied',
       filter: { stage: { containsAny: ['APPLIED'] } },
@@ -256,7 +256,7 @@ describe('CampaignAudiencePeopleService', () => {
       name: { firstName: 'Person', lastName: id },
     });
 
-    it('pages through people with a cursor, counting once', async () => {
+    it('reads the first page at once and the rest with a cursor, counting once', async () => {
       execute
         .mockResolvedValueOnce({
           results: {
@@ -272,21 +272,24 @@ describe('CampaignAudiencePeopleService', () => {
           },
         });
 
+      const reader = await service.openPeople(QUERY);
+
+      expect(reader).toMatchObject({
+        totalCount: 3,
+        hasMorePages: true,
+        firstPageValidCount: 1,
+      });
+      expect(execute).toHaveBeenCalledTimes(1);
+
       const pages = [];
 
-      for await (const page of service.readPeople(QUERY)) {
+      for await (const page of reader.pages) {
         pages.push(page);
       }
 
       expect(pages).toEqual([
-        {
-          totalCount: 3,
-          members: [{ email: 'one@example.com', name: 'Person 1' }, null],
-        },
-        {
-          totalCount: 3,
-          members: [{ email: 'three@example.com', name: 'Person 3' }],
-        },
+        { members: [{ email: 'one@example.com', name: 'Person 1' }, null] },
+        { members: [{ email: 'three@example.com', name: 'Person 3' }] },
       ]);
       expect(execute.mock.calls[0][0]).toMatchObject({
         filter: QUERY.filter,
@@ -300,7 +303,7 @@ describe('CampaignAudiencePeopleService', () => {
       ).toBeUndefined();
     });
 
-    it('stops before reading a view larger than the limit', async () => {
+    it('refuses a view larger than the limit before reading on', async () => {
       execute.mockResolvedValueOnce({
         results: {
           records: [],
@@ -309,13 +312,11 @@ describe('CampaignAudiencePeopleService', () => {
         },
       });
 
-      const read = async () => {
-        for await (const _page of service.readPeople(QUERY)) {
-          // reading only
-        }
-      };
-
-      await expect(read()).rejects.toMatchObject({ code: 'tooManyPeople' });
+      await expect(service.openPeople(QUERY)).rejects.toMatchObject({
+        code: 'tooManyPeople',
+        detail: '100001',
+      });
+      expect(execute).toHaveBeenCalledTimes(1);
     });
   });
 });
