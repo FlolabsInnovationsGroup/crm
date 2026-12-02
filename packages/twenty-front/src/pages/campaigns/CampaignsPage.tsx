@@ -9,9 +9,11 @@ import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables, useTheme } from 'twenty-ui/theme';
 
 import { ToastOnQueryErrorEffect } from '@/apollo/components/ToastOnQueryErrorEffect';
+import { CampaignAudiencesSection } from '@/campaigns/components/CampaignAudiencesSection';
 import { CampaignCreateForm } from '@/campaigns/components/CampaignCreateForm';
 import { CampaignsBrandFilter } from '@/campaigns/components/CampaignsBrandFilter';
 import { CampaignsTable } from '@/campaigns/components/CampaignsTable';
+import { useCampaignAudiences } from '@/campaigns/hooks/useCampaignAudiences';
 import { useCampaignsOverview } from '@/campaigns/hooks/useCampaignsOverview';
 import { campaignBrandFilterState } from '@/campaigns/states/campaignBrandFilterState';
 import { filterCampaignsByDomain } from '@/campaigns/utils/filterCampaignsByDomain';
@@ -39,10 +41,27 @@ export const CampaignsPage = () => {
     campaignBrandFilterState,
   );
 
+  const {
+    audiences,
+    error: audiencesError,
+    refetch: refetchAudiences,
+  } = useCampaignAudiences();
+
   const handleRefetch = () => {
     refetch().catch(() => undefined);
     refetchBrands().catch(() => undefined);
+    refetchAudiences().catch(() => undefined);
   };
+
+  // The audiences query polls while a list fills, so the picker gets new lists and counts.
+  const pickerAudiences =
+    audiences?.map(({ id, name, subscriberCount }) => ({
+      id,
+      name,
+      subscriberCount,
+    })) ??
+    overview?.audiences ??
+    [];
 
   const handleCreated = () => {
     setIsCreating(false);
@@ -62,7 +81,7 @@ export const CampaignsPage = () => {
   const canCreate =
     overview?.isConfigured === true &&
     overview.fromDomains.length > 0 &&
-    overview.audiences.length > 0;
+    pickerAudiences.length > 0;
 
   return (
     <>
@@ -92,6 +111,7 @@ export const CampaignsPage = () => {
         }
       >
         <ToastOnQueryErrorEffect error={error} />
+        <ToastOnQueryErrorEffect error={audiencesError} />
         <StyledContent>
           {loading && overview === undefined && (
             <span>{t`Loading campaigns…`}</span>
@@ -122,7 +142,7 @@ export const CampaignsPage = () => {
             )}
           {isCreating && overview?.isConfigured === true && (
             <CampaignCreateForm
-              overview={overview}
+              overview={{ ...overview, audiences: pickerAudiences }}
               brands={brands}
               onCreated={handleCreated}
               onCancel={() => setIsCreating(false)}
@@ -154,6 +174,12 @@ export const CampaignsPage = () => {
                 <span>{t`No campaigns yet.`}</span>
               )}
             </Section.Root>
+          )}
+          {overview?.isConfigured === true && (
+            <CampaignAudiencesSection
+              audiences={audiences ?? []}
+              onChanged={handleRefetch}
+            />
           )}
         </StyledContent>
       </PageCardLayout>
