@@ -4,6 +4,7 @@ import { NavigationDrawerTeamInboxItem } from '@/team-inbox/components/Navigatio
 import { NavigationDrawerAnalyticsItem } from '@/crm-analytics/components/NavigationDrawerAnalyticsItem';
 import { NavigationDrawerCampaignsItem } from '@/campaigns/components/NavigationDrawerCampaignsItem';
 import { NavigationDrawerAgreementsItem } from '@/agreements/components/NavigationDrawerAgreementsItem';
+import { NavigationDrawerHelpCenterItem } from '@/help-center/components/NavigationDrawerHelpCenterItem';
 import { NavigationDrawerOpenedSection } from '@/navigation-menu-item/display/sections/components/NavigationDrawerOpenedSection';
 import { NavigationDrawerWorkspaceSectionSkeletonLoader } from '@/object-metadata/components/NavigationDrawerWorkspaceSectionSkeletonLoader';
 
@@ -43,6 +44,7 @@ export const MainNavigationDrawerScrollableItems = () => {
       <NavigationDrawerCampaignsItem />
       <NavigationDrawerAgreementsItem />
       <NavigationDrawerAnalyticsItem />
+      <NavigationDrawerHelpCenterItem />
       <NavigationDrawerOpenedSection />
       <Suspense fallback={<NavigationDrawerWorkspaceSectionSkeletonLoader />}>
         <FavoritesSectionDispatcher />

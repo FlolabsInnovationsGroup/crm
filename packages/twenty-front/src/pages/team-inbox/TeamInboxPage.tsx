@@ -2,6 +2,7 @@ import { t } from '@lingui/core/macro';
 import { IconMail } from 'twenty-ui/icon';
 import { useTheme } from 'twenty-ui/theme';
 
+import { HelpCenterLinkButton } from '@/help-center/components/HelpCenterLinkButton';
 import { TeamInboxContent } from '@/team-inbox/components/TeamInboxContent';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
@@ -23,6 +24,7 @@ export const TeamInboxPage = () => {
               />
             }
             title={t`Team inbox`}
+            tag={<HelpCenterLinkButton guideId="team-inbox-read-and-reply" />}
           />
         }
       >

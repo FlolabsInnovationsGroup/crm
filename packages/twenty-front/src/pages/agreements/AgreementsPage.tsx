@@ -13,6 +13,7 @@ import {
 } from '@/agreements/hooks/useAgreementData';
 import { useAreAgreementsSetUp } from '@/agreements/hooks/useAreAgreementsSetUp';
 import { ToastOnQueryErrorEffect } from '@/apollo/components/ToastOnQueryErrorEffect';
+import { HelpCenterLinkButton } from '@/help-center/components/HelpCenterLinkButton';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
@@ -48,6 +49,7 @@ export const AgreementsPage = () => {
               />
             }
             title={t`Agreements`}
+            tag={<HelpCenterLinkButton guideId="agreements-send" />}
           />
         }
       >
