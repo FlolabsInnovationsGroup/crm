@@ -44,12 +44,14 @@ type SettingsSendingDomainSetupProgressProps = {
   sendingDomain: SendingDomain;
   senders: SendingSender[];
   brand: SendingBrand | null;
+  isBrandStepShown: boolean;
 };
 
 export const SettingsSendingDomainSetupProgress = ({
   sendingDomain,
   senders,
   brand,
+  isBrandStepShown,
 }: SettingsSendingDomainSetupProgressProps) => {
   const { t } = useLingui();
   const theme = useTheme();
@@ -74,11 +76,15 @@ export const SettingsSendingDomainSetupProgress = ({
       isDone: hasSender,
       hint: t`Sender: under Senders, add one with an address on this domain, such as hr@${domain}.`,
     },
-    {
-      label: t`Brand`,
-      isDone: hasBrand,
-      hint: t`Brand: fill in the brand name and footer below, then press Save brand.`,
-    },
+    ...(isBrandStepShown
+      ? [
+          {
+            label: t`Brand`,
+            isDone: hasBrand,
+            hint: t`Brand: fill in the brand name and footer below, then press Save brand.`,
+          },
+        ]
+      : []),
   ];
 
   return (

@@ -83,7 +83,9 @@ export const SettingsSendingDomains = () => {
             <SettingsSendingDomainSetupGuide
               isOpenByDefault={
                 !sendingDomainList.domains.some(
-                  (sendingDomain) => sendingDomain.status === 'verified',
+                  (sendingDomain) =>
+                    !sendingDomain.isFixed &&
+                    sendingDomain.status === 'verified',
                 )
               }
             />
@@ -114,6 +116,7 @@ export const SettingsSendingDomains = () => {
                         sendingDomain={sendingDomain}
                         senders={sendingDomainList.senders}
                         brand={brand}
+                        isBrandStepShown={isDefined(sendingBrands)}
                       />
                     }
                     onRemoved={handleRefetch}

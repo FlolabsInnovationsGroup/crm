@@ -7,8 +7,9 @@ import { getSendingDomainSetupProgress } from '@/settings/sending-domains/utils/
 
 const buildSendingDomain = (
   status: SendingDomain['status'],
+  domain = 'yourbrand.com',
 ): SendingDomain => ({
-  domain: 'yourbrand.com',
+  domain,
   status,
   isFixed: false,
   dnsProvider: null,
@@ -72,6 +73,16 @@ describe('getSendingDomainSetupProgress', () => {
           buildSender('hr@flolabsinnovations.com'),
           buildSender('news@news.yourbrand.com'),
         ],
+        brand: null,
+      }).hasSender,
+    ).toBe(false);
+  });
+
+  it('ignores a sender on the parent domain of a subdomain', () => {
+    expect(
+      getSendingDomainSetupProgress({
+        sendingDomain: buildSendingDomain('verified', 'news.yourbrand.com'),
+        senders: [buildSender('hr@yourbrand.com')],
         brand: null,
       }).hasSender,
     ).toBe(false);

@@ -75,8 +75,9 @@ export const SettingsSendingDomainSetupGuide = ({
       title: t`Add the DNS records where the domain is managed`,
       lines: [
         t`For every row marked Not found, add a record with exactly the Type, Name and Value shown. Click a field to copy it.`,
-        t`If the domain already has an SPF record (a TXT record starting with v=spf1), edit that record and replace its value. Never add a second SPF record.`,
-        t`At Dynadot (the domain shows Open Dynadot): Manage domain > DNS settings > add a TXT record. Put Name in the subdomain or host field; @ means the domain itself. Change nothing else, then Save.`,
+        t`If the domain already has an SPF record (a TXT record starting with v=spf1), edit that record and replace its value with the Value shown in the table (it keeps your existing entries). Never add a second SPF record.`,
+        t`If people already send email from this domain (Google Workspace, Microsoft 365…) and it has no SPF record yet, ask an administrator before adding the SPF row.`,
+        t`At Dynadot (the domain shows Open Dynadot): My Domains > Manage Domains, tick the domain, then Action > DNS Settings. If Name is @, add a TXT row under Domain Record and leave the host out. Otherwise add a TXT row under Subdomain Record with Name in the Subdomain field. Change nothing else, then press Save Settings.`,
       ],
     },
     {
@@ -90,21 +91,21 @@ export const SettingsSendingDomainSetupGuide = ({
       Icon: IconMail,
       title: t`Add a sender`,
       lines: [
-        t`Under Senders: name "Yourbrand HR", address hr@yourbrand.com, and a reply-to mailbox someone reads (today hr@flolabsinnovations.com, which is in the Team Inbox).`,
+        t`Under Senders, fill Sender name (for example "Yourbrand HR"), Sender address (hr@yourbrand.com) and Reply-to mailbox (a mailbox someone reads that is connected to the Team inbox), then press Add sender.`,
       ],
     },
     {
       Icon: IconSignature,
       title: t`Set the brand`,
       lines: [
-        t`In the brand section under the domain: the brand name, and a footer with the company's postal address and why people get these emails. Marketing emails must include a postal address by law (CAN-SPAM).`,
+        t`In "Brand for yourbrand.com" under the domain, enter the brand name and a footer with the company's postal address and why people get these emails, then press Save brand. Marketing emails must include a postal address by law (CAN-SPAM).`,
       ],
     },
     {
       Icon: IconSend,
       title: t`Test before sending`,
       lines: [
-        t`Create a campaign from this sender, press Send test to send it to yourself, and check the footer, the links and Unsubscribe. Then start with a small audience from Campaigns > Audiences.`,
+        t`Create a campaign from this sender, press Send test to send it to yourself, and check the footer, the links and Unsubscribe. Then start with a small audience from the Audiences section on the Campaigns page.`,
       ],
     },
   ];
@@ -132,7 +133,7 @@ export const SettingsSendingDomainSetupGuide = ({
         <Collapsible.Panel>
           <Card.Root rounded fullWidth>
             <Card.Content>
-              <StyledList>
+              <StyledList role="list">
                 {steps.map(({ Icon, title, lines }, index) => (
                   <StyledStep key={title}>
                     <TintedIconTile icon={<Icon size={theme.icon.size.md} />} />
