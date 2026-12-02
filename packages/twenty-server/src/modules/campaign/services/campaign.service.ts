@@ -9,6 +9,7 @@ import { UserInputError } from 'src/engine/core-modules/graphql/utils/graphql-er
 import { type CampaignDTO } from 'src/modules/campaign/dtos/campaign.dto';
 import { type CampaignsOverviewDTO } from 'src/modules/campaign/dtos/campaigns-overview.dto';
 import { type CreateCampaignInput } from 'src/modules/campaign/dtos/create-campaign.input';
+import { CampaignBrandTemplateService } from 'src/modules/campaign/services/campaign-brand-template.service';
 import { ListmonkClientService } from 'src/modules/campaign/services/listmonk-client.service';
 import { type CampaignStatusChange } from 'src/modules/campaign/types/campaign-status.type';
 import {
@@ -27,6 +28,7 @@ export class CampaignService {
   constructor(
     private readonly listmonkClientService: ListmonkClientService,
     private readonly sendingDomainService: SendingDomainService,
+    private readonly campaignBrandTemplateService: CampaignBrandTemplateService,
   ) {}
 
   async getOverview(workspaceId: string): Promise<CampaignsOverviewDTO> {
@@ -93,6 +95,12 @@ export class CampaignService {
       });
     }
 
+    const templateId =
+      await this.campaignBrandTemplateService.getTemplateIdForDomain(
+        workspaceId,
+        input.fromDomain,
+      );
+
     const campaign = await this.listmonkClientService.request<ListmonkCampaign>(
       {
         method: 'POST',
@@ -107,6 +115,7 @@ export class CampaignService {
           content_type: 'markdown',
           body: input.body,
           headers: isNonEmptyString(replyTo) ? [{ 'Reply-To': replyTo }] : [],
+          ...(templateId !== null && { template_id: templateId }),
         },
       },
     );

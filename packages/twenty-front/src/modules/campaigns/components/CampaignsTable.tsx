@@ -2,16 +2,19 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { themeCssVariables } from 'twenty-ui/theme';
 
+import { CampaignBrandCell } from '@/campaigns/components/CampaignBrandCell';
 import { CampaignRowActions } from '@/campaigns/components/CampaignRowActions';
 import { CampaignStatusChip } from '@/campaigns/components/CampaignStatusChip';
 import { type Campaign } from '@/campaigns/types/Campaign';
+import { getDomainFromEmailAddress } from '@/campaigns/utils/getDomainFromEmailAddress';
+import { type SendingBrand } from '@/settings/sending-domains/types/SendingBrand';
 import { Table } from '@/ui/layout/table/components/Table';
 import { TableCell } from '@/ui/layout/table/components/TableCell';
 import { TableHeader } from '@/ui/layout/table/components/TableHeader';
 import { TableRow } from '@/ui/layout/table/components/TableRow';
 
 const GRID_COLUMNS =
-  'minmax(0, 2fr) 96px minmax(0, 1fr) 80px 64px 64px 72px minmax(260px, 1.4fr)';
+  'minmax(0, 2fr) minmax(0, 1fr) 96px minmax(0, 1fr) 80px 64px 64px 72px minmax(260px, 1.4fr)';
 
 const StyledName = styled.div`
   display: flex;
@@ -28,11 +31,13 @@ const StyledSubject = styled.span`
 
 type CampaignsTableProps = {
   campaigns: Campaign[];
+  brands: SendingBrand[];
   onChanged: () => void;
 };
 
 export const CampaignsTable = ({
   campaigns,
+  brands,
   onChanged,
 }: CampaignsTableProps) => {
   const { t } = useLingui();
@@ -41,6 +46,7 @@ export const CampaignsTable = ({
     <Table>
       <TableRow gridAutoColumns={GRID_COLUMNS}>
         <TableHeader>{t`Campaign`}</TableHeader>
+        <TableHeader>{t`Brand`}</TableHeader>
         <TableHeader>{t`Status`}</TableHeader>
         <TableHeader>{t`Audience`}</TableHeader>
         <TableHeader align="right">{t`Sent`}</TableHeader>
@@ -56,6 +62,12 @@ export const CampaignsTable = ({
               <span>{campaign.name}</span>
               <StyledSubject>{campaign.subject}</StyledSubject>
             </StyledName>
+          </TableCell>
+          <TableCell overflow="hidden">
+            <CampaignBrandCell
+              domain={getDomainFromEmailAddress(campaign.fromEmail) ?? ''}
+              brands={brands}
+            />
           </TableCell>
           <TableCell>
             <CampaignStatusChip status={campaign.status} />
