@@ -10,6 +10,7 @@ import { type WorkspaceRouteObject } from '@/app/routing/types/WorkspaceRouteObj
 import { CRM_ANALYTICS_PATH } from '@/crm-analytics/constants/CrmAnalyticsPath';
 import { CAMPAIGNS_PATH } from '@/campaigns/constants/CampaignsPath';
 import { AGREEMENTS_PATH } from '@/agreements/constants/AgreementsPath';
+import { HELP_CENTER_PATH } from '@/help-center/constants/HelpCenterPath';
 import { RecordIndexSkeletonLoader } from '@/object-record/record-index/components/RecordIndexSkeletonLoader';
 
 const AgentCoreIndexPage = lazy(() =>
@@ -63,6 +64,12 @@ const AgreementsPage = lazy(() =>
 const AnalyticsPage = lazy(() =>
   import('~/pages/analytics/AnalyticsPage').then((module) => ({
     default: module.AnalyticsPage,
+  })),
+);
+
+const HelpCenterPage = lazy(() =>
+  import('~/pages/help-center/HelpCenterPage').then((module) => ({
+    default: module.HelpCenterPage,
   })),
 );
 
@@ -196,6 +203,14 @@ export const createWorkspaceRouteObjects = ({
       element: (
         <LazyRoute>
           <FormBuilderPage />
+        </LazyRoute>
+      ),
+    },
+    {
+      path: `${HELP_CENTER_PATH}/:guideId?`,
+      element: (
+        <LazyRoute>
+          <HelpCenterPage />
         </LazyRoute>
       ),
     },

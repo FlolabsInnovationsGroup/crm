@@ -8,6 +8,7 @@ import { useTheme } from 'twenty-ui/theme';
 
 import { FormBuilderContent } from '@/form-builder/components/FormBuilderContent';
 import { FormBuilderSetupRequired } from '@/form-builder/components/FormBuilderSetupRequired';
+import { HelpCenterLinkButton } from '@/help-center/components/HelpCenterLinkButton';
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
@@ -43,6 +44,7 @@ export const FormBuilderPage = () => {
               />
             }
             title={t`Form builder`}
+            tag={<HelpCenterLinkButton guideId="forms-build" />}
           />
         }
       >

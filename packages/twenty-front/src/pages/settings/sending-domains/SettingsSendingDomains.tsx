@@ -7,6 +7,7 @@ import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath, isDefined } from 'twenty-shared/utils';
 
 import { ToastOnQueryErrorEffect } from '@/apollo/components/ToastOnQueryErrorEffect';
+import { HelpCenterLinkButton } from '@/help-center/components/HelpCenterLinkButton';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsSendingBrandSection } from '@/settings/sending-domains/components/SettingsSendingBrandSection';
@@ -48,6 +49,7 @@ export const SettingsSendingDomains = () => {
   return (
     <SettingsPageLayout
       title={t`Sending domains`}
+      tag={<HelpCenterLinkButton guideId="sending-domain-setup" />}
       links={[
         {
           children: t`Workspace`,

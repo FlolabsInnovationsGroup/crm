@@ -6,6 +6,7 @@ import { useTheme } from 'twenty-ui/theme';
 import { AnalyticsContent } from '@/crm-analytics/components/AnalyticsContent';
 import { AnalyticsSyncLine } from '@/crm-analytics/components/AnalyticsSyncLine';
 import { useCrmAnalyticsMeta } from '@/crm-analytics/hooks/useCrmAnalyticsMeta';
+import { HelpCenterLinkButton } from '@/help-center/components/HelpCenterLinkButton';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
 import { PageTitle } from '@/ui/utilities/page-title/components/PageTitle';
@@ -31,6 +32,7 @@ export const AnalyticsPage = () => {
               />
             }
             title={t`Analytics`}
+            tag={<HelpCenterLinkButton guideId="analytics-views" />}
             actionButton={
               hasSyncLine ? <AnalyticsSyncLine sync={meta.sync} /> : undefined
             }

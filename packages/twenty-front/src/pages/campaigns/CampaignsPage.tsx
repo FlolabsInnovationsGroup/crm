@@ -19,6 +19,7 @@ import { campaignBrandFilterState } from '@/campaigns/states/campaignBrandFilter
 import { filterCampaignsByDomain } from '@/campaigns/utils/filterCampaignsByDomain';
 import { getCampaignBrandDomains } from '@/campaigns/utils/getCampaignBrandDomains';
 import { getPickableCampaignAudiences } from '@/campaigns/utils/getPickableCampaignAudiences';
+import { HelpCenterLinkButton } from '@/help-center/components/HelpCenterLinkButton';
 import { useSendingBrands } from '@/settings/sending-domains/hooks/useSendingBrands';
 import { PageCardHeader } from '@/ui/layout/page/components/PageCardHeader';
 import { PageCardLayout } from '@/ui/layout/page/components/PageCardLayout';
@@ -92,6 +93,7 @@ export const CampaignsPage = () => {
               />
             }
             title={t`Campaigns`}
+            tag={<HelpCenterLinkButton guideId="campaigns-create" />}
             actionButton={
               canCreate && !isCreating ? (
                 <Button
