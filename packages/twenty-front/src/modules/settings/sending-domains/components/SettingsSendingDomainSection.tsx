@@ -2,6 +2,7 @@ import { styled } from '@linaria/react';
 import { useMutation } from '@apollo/client/react';
 import { useLingui } from '@lingui/react/macro';
 import { isNonEmptyString } from '@sniptt/guards';
+import { type ReactNode } from 'react';
 import { isDefined } from 'twenty-shared/utils';
 import { useToast } from 'twenty-ui/components/feedback';
 import { Section } from 'twenty-ui/components/layout';
@@ -38,11 +39,13 @@ const StyledTitle = styled.span`
 
 type SettingsSendingDomainSectionProps = {
   sendingDomain: SendingDomain;
+  setupProgress?: ReactNode;
   onRemoved: () => void;
 };
 
 export const SettingsSendingDomainSection = ({
   sendingDomain,
+  setupProgress,
   onRemoved,
 }: SettingsSendingDomainSectionProps) => {
   const { t } = useLingui();
@@ -125,6 +128,7 @@ export const SettingsSendingDomainSection = ({
         confirmButtonText={t`Remove`}
         confirmButtonColor="danger"
       />
+      {setupProgress}
       {sendingDomain.status === 'pending' && (
         <StyledGuide>
           {isDefined(sendingDomain.dnsProvider) ? (

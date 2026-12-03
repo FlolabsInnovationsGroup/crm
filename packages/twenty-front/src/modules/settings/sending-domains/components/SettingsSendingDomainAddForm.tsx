@@ -15,7 +15,7 @@ import { SettingsTextInput } from '@/ui/input/components/SettingsTextInput';
 
 // An example host name, the same in every language.
 // oxlint-disable-next-line lingui/no-unlocalized-strings
-const DOMAIN_PLACEHOLDER = 'news.example.com';
+const DOMAIN_PLACEHOLDER = 'yourbrand.com';
 
 const StyledContainer = styled.div`
   display: flex;

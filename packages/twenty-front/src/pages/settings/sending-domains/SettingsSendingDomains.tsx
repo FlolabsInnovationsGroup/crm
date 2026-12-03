@@ -12,6 +12,8 @@ import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLay
 import { SettingsSendingBrandSection } from '@/settings/sending-domains/components/SettingsSendingBrandSection';
 import { SettingsSendingDomainAddForm } from '@/settings/sending-domains/components/SettingsSendingDomainAddForm';
 import { SettingsSendingDomainSection } from '@/settings/sending-domains/components/SettingsSendingDomainSection';
+import { SettingsSendingDomainSetupGuide } from '@/settings/sending-domains/components/SettingsSendingDomainSetupGuide';
+import { SettingsSendingDomainSetupProgress } from '@/settings/sending-domains/components/SettingsSendingDomainSetupProgress';
 import { SettingsSendingSendersSection } from '@/settings/sending-domains/components/SettingsSendingSendersSection';
 import { useSendingBrands } from '@/settings/sending-domains/hooks/useSendingBrands';
 import { useSendingDomains } from '@/settings/sending-domains/hooks/useSendingDomains';
@@ -78,10 +80,19 @@ export const SettingsSendingDomains = () => {
         )}
         {isConfigured && (
           <>
+            <SettingsSendingDomainSetupGuide
+              isOpenByDefault={
+                !sendingDomainList.domains.some(
+                  (sendingDomain) =>
+                    !sendingDomain.isFixed &&
+                    sendingDomain.status === 'verified',
+                )
+              }
+            />
             <Section.Root>
               <Section.Header
                 title={t`Add a domain`}
-                description={t`Campaigns can send from any address on a verified domain. Use a subdomain such as news.example.com, so the main domain's mailboxes are never affected.`}
+                description={t`Each brand sends from its own domain, for example hr@yourbrand.com. Start new domains with small batches to build their reputation. If you prefer to keep campaign mail apart from everyday mail, use a subdomain such as news.yourbrand.com.`}
               />
               <SettingsSendingDomainAddForm onAdded={handleAdded} />
             </Section.Root>
@@ -89,26 +100,38 @@ export const SettingsSendingDomains = () => {
               senders={sendingDomainList.senders}
               onChanged={handleRefetch}
             />
-            {sendingDomainList.domains.map((sendingDomain) => (
-              <Fragment key={sendingDomain.domain}>
-                <SettingsSendingDomainSection
-                  sendingDomain={sendingDomain}
-                  onRemoved={handleRefetch}
-                />
-                {isDefined(sendingBrands) && (
-                  <SettingsSendingBrandSection
-                    domain={sendingDomain.domain}
-                    brand={
-                      sendingBrands.find(
-                        (brand) => brand.domain === sendingDomain.domain,
-                      ) ?? null
+            {sendingDomainList.domains.map((sendingDomain) => {
+              const brand =
+                sendingBrands?.find(
+                  (sendingBrand) =>
+                    sendingBrand.domain === sendingDomain.domain,
+                ) ?? null;
+
+              return (
+                <Fragment key={sendingDomain.domain}>
+                  <SettingsSendingDomainSection
+                    sendingDomain={sendingDomain}
+                    setupProgress={
+                      <SettingsSendingDomainSetupProgress
+                        sendingDomain={sendingDomain}
+                        senders={sendingDomainList.senders}
+                        brand={brand}
+                        isBrandStepShown={isDefined(sendingBrands)}
+                      />
                     }
-                    senders={sendingDomainList.senders}
-                    onChanged={handleBrandsRefetch}
+                    onRemoved={handleRefetch}
                   />
-                )}
-              </Fragment>
-            ))}
+                  {isDefined(sendingBrands) && (
+                    <SettingsSendingBrandSection
+                      domain={sendingDomain.domain}
+                      brand={brand}
+                      senders={sendingDomainList.senders}
+                      onChanged={handleBrandsRefetch}
+                    />
+                  )}
+                </Fragment>
+              );
+            })}
           </>
         )}
       </SettingsPageContainer>
