@@ -24,6 +24,7 @@ import { TeamInboxContactService } from 'src/engine/core-modules/messaging/servi
 import { TeamInboxClosedService } from 'src/engine/core-modules/messaging/services/team-inbox-closed.service';
 import { TeamInboxManualReviewService } from 'src/engine/core-modules/messaging/services/team-inbox-manual-review.service';
 import { TeamInboxReadStateService } from 'src/engine/core-modules/messaging/services/team-inbox-read-state.service';
+import { TeamInboxReviewDoneWebhookService } from 'src/engine/core-modules/messaging/services/team-inbox-review-done-webhook.service';
 import { TimelineMessagingService } from 'src/engine/core-modules/messaging/services/timeline-messaging.service';
 import { normalizeInboxThreadSortDirection } from 'src/engine/core-modules/messaging/utils/normalize-inbox-thread-sort-direction.util';
 import { isTeamInboxThreadRead } from 'src/engine/core-modules/messaging/utils/team-inbox-read-state.util';
@@ -215,6 +216,7 @@ export class TimelineMessagingResolver {
     private readonly teamInboxManualReviewService: TeamInboxManualReviewService,
     private readonly teamInboxClosedService: TeamInboxClosedService,
     private readonly teamInboxContactService: TeamInboxContactService,
+    private readonly teamInboxReviewDoneWebhookService: TeamInboxReviewDoneWebhookService,
   ) {}
 
   @Query(() => TimelineThreadsWithTotalDTO)
@@ -466,12 +468,22 @@ export class TimelineMessagingResolver {
       return false;
     }
 
-    await this.teamInboxManualReviewService.setDone({
+    const doneAt = await this.teamInboxManualReviewService.setDone({
       workspaceId: workspace.id,
       messageThreadId,
       isDone,
       workspaceMemberId: workspaceMember.id,
     });
+
+    if (isDefined(doneAt)) {
+      // Not awaited: n8n must not slow down or fail the Done.
+      void this.teamInboxReviewDoneWebhookService.notifyDone({
+        workspaceId: workspace.id,
+        messageThreadId,
+        doneAt,
+        doneBy: workspaceMember,
+      });
+    }
 
     return true;
   }

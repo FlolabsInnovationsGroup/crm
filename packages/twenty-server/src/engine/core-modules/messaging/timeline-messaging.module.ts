@@ -12,6 +12,7 @@ import { TeamInboxClosedService } from 'src/engine/core-modules/messaging/servic
 import { TeamInboxManualReviewHistoryService } from 'src/engine/core-modules/messaging/services/team-inbox-manual-review-history.service';
 import { TeamInboxManualReviewService } from 'src/engine/core-modules/messaging/services/team-inbox-manual-review.service';
 import { TeamInboxReadStateService } from 'src/engine/core-modules/messaging/services/team-inbox-read-state.service';
+import { TeamInboxReviewDoneWebhookService } from 'src/engine/core-modules/messaging/services/team-inbox-review-done-webhook.service';
 import { TimelineMessagingService } from 'src/engine/core-modules/messaging/services/timeline-messaging.service';
 import { TeamInboxApplicantEmailHistoryResolver } from 'src/engine/core-modules/messaging/team-inbox-applicant-email-history.resolver';
 import { TeamInboxEmailsSentToApplicantsResolver } from 'src/engine/core-modules/messaging/team-inbox-emails-sent-to-applicants.resolver';
@@ -52,6 +53,7 @@ import { TargetModule } from 'src/engine/core-modules/target/target.module';
     TeamInboxManualReviewService,
     TeamInboxManualReviewHistoryService,
     TeamInboxManualReviewHistoryResolver,
+    TeamInboxReviewDoneWebhookService,
     TeamInboxEmailsSentToApplicantsService,
     TeamInboxEmailsSentToApplicantsResolver,
     ApplicantReplyCheckService,
