@@ -43,15 +43,17 @@ export class TeamInboxManualReviewService {
     messageThreadId: string;
     isDone: boolean;
     workspaceMemberId: string;
-  }): Promise<void> {
+  }): Promise<string | null> {
     const key = getManualReviewDoneKey(messageThreadId);
     const doneByKey = getManualReviewDoneByKey(messageThreadId);
 
     if (isDone) {
+      const doneAt = new Date().toISOString();
+
       await this.userVarsService.set({
         workspaceId,
         key,
-        value: new Date().toISOString(),
+        value: doneAt,
       });
       await this.userVarsService.set({
         workspaceId,
@@ -59,10 +61,12 @@ export class TeamInboxManualReviewService {
         value: workspaceMemberId,
       });
 
-      return;
+      return doneAt;
     }
 
     await this.userVarsService.delete({ workspaceId, key });
     await this.userVarsService.delete({ workspaceId, key: doneByKey });
+
+    return null;
   }
 }
