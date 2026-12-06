@@ -16,6 +16,8 @@ import { type WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-membe
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const RETRY_DELAYS_MS = [2_000, 8_000];
+// A card that groups several emails is marked done one thread at a time.
+const SAME_DONE_WINDOW_MS = 60_000;
 
 export type ReviewDonePayload = {
   applicantEmail: string;
@@ -35,6 +37,10 @@ const isRetryableStatus = (status: number) =>
 @Injectable()
 export class TeamInboxReviewDoneWebhookService {
   private readonly logger = new Logger(TeamInboxReviewDoneWebhookService.name);
+  private readonly recentDoneByApplicant = new Map<
+    string,
+    { doneAt: string; firstDoneAtMs: number }
+  >();
 
   constructor(
     private readonly workspaceOrmManager: WorkspaceOrmManager,
@@ -71,7 +77,10 @@ export class TeamInboxReviewDoneWebhookService {
 
       await this.post(config, {
         applicantEmail,
-        doneAt,
+        doneAt: this.getSharedDoneAt(
+          `${workspaceId}:${applicantEmail}`,
+          doneAt,
+        ),
         doneBy:
           [doneBy.name?.firstName?.trim(), doneBy.name?.lastName?.trim()]
             .filter(isNonEmptyString)
@@ -83,6 +92,28 @@ export class TeamInboxReviewDoneWebhookService {
         `Could not tell n8n that review thread ${messageThreadId} was done: ${error instanceof Error ? error.message : 'unknown error'}`,
       );
     }
+  }
+
+  // Reusing the first doneAt lets n8n's applicantEmail + doneAt dedup absorb
+  // the other threads of a grouped card. Per process only.
+  private getSharedDoneAt(key: string, doneAt: string): string {
+    const now = Date.now();
+
+    for (const [entryKey, entry] of this.recentDoneByApplicant) {
+      if (now - entry.firstDoneAtMs >= SAME_DONE_WINDOW_MS) {
+        this.recentDoneByApplicant.delete(entryKey);
+      }
+    }
+
+    const recent = this.recentDoneByApplicant.get(key);
+
+    if (isDefined(recent)) {
+      return recent.doneAt;
+    }
+
+    this.recentDoneByApplicant.set(key, { doneAt, firstDoneAtMs: now });
+
+    return doneAt;
   }
 
   private async getApplicantEmail(
@@ -142,6 +173,8 @@ export class TeamInboxReviewDoneWebhookService {
             'X-FloLabs-Secret': config.secret,
           },
           body,
+          // A redirect would forward the secret to another host.
+          redirect: 'error',
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
 

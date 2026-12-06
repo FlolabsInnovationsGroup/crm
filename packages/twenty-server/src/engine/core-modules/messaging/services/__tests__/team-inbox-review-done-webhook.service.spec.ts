@@ -16,6 +16,8 @@ const DONE_BY = {
 const SUBJECT_BY_THREAD_ID: Record<string, string> = {
   'ada-thread':
     '[Reply triage] question (CONTACTED already sent): Ada@Example.com - Re: Internship',
+  'ada-approval-thread': 'APPROVAL NEEDED (Form 1) for ada@example.com',
+  'ada-stuck-thread': '[Stuck applicant] ada@example.com',
   'grace-thread': '[Stuck applicant] grace@example.com',
   'automation-thread':
     '[n8n] Recruitment automation needs attention: hr@flolabs.test',
@@ -203,6 +205,64 @@ describe('TeamInboxReviewDoneWebhookService', () => {
     expect(new Set(bodies).size).toBe(1);
     expect(JSON.parse(bodies[0]).doneAt).toBe(DONE_AT);
     expect(loggedMessages).toEqual([]);
+  });
+
+  it.each([
+    ['a timeout', new DOMException('The operation timed out', 'TimeoutError')],
+    ['an abort', new DOMException('This operation was aborted', 'AbortError')],
+  ])('retries after %s', async (_case, error) => {
+    fetchMock
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+    await notifyWithRetries('ada-thread');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(requestAt(1)[1].body).toBe(requestAt(0)[1].body);
+    expect(loggedMessages).toEqual([]);
+  });
+
+  it('refuses redirects so the secret never reaches another host', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200 }));
+
+    await notify('ada-thread');
+
+    expect(requestAt(0)[1].redirect).toBe('error');
+  });
+
+  it('reuses the first doneAt for the same applicant within 60 s', async () => {
+    jest.useFakeTimers({ now: new Date('2026-12-06T09:30:00.000Z') });
+    fetchMock.mockImplementation(
+      async () => new Response(null, { status: 200 }),
+    );
+
+    const notifyAt = (messageThreadId: string, doneAt: string) =>
+      service.notifyDone({
+        workspaceId: 'workspace-id',
+        messageThreadId,
+        doneAt,
+        doneBy: DONE_BY,
+      });
+
+    await notifyAt('ada-thread', '2026-12-06T09:30:00.000Z');
+    jest.advanceTimersByTime(1_000);
+    await notifyAt('ada-approval-thread', '2026-12-06T09:30:01.000Z');
+    await notifyAt('grace-thread', '2026-12-06T09:30:01.000Z');
+    jest.advanceTimersByTime(60_000);
+    await notifyAt('ada-stuck-thread', '2026-12-06T09:31:01.000Z');
+
+    expect(
+      fetchMock.mock.calls.map((_call, index) => {
+        const { applicantEmail, doneAt } = JSON.parse(requestAt(index)[1].body);
+
+        return [applicantEmail, doneAt];
+      }),
+    ).toEqual([
+      ['ada@example.com', '2026-12-06T09:30:00.000Z'],
+      ['ada@example.com', '2026-12-06T09:30:00.000Z'],
+      ['grace@example.com', '2026-12-06T09:30:01.000Z'],
+      ['ada@example.com', '2026-12-06T09:31:01.000Z'],
+    ]);
   });
 
   it('does not retry a refused secret', async () => {

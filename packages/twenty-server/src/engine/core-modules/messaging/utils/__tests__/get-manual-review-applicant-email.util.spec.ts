@@ -7,6 +7,11 @@ describe('getManualReviewApplicantEmail', () => {
       'ada@example.com',
     ],
     ['[Reply triage] unsubscribe: ada@example.com - Re: Hi', 'ada@example.com'],
+    ['[Reply triage] question: ada@example.com - ', 'ada@example.com'],
+    [
+      '[Reply triage] question: ada@example.com - Re: A - B - C',
+      'ada@example.com',
+    ],
     ['[Stuck applicant] ada@example.com waited 3 days', 'ada@example.com'],
     ['APPROVAL NEEDED (Form 1) for ada@example.com', 'ada@example.com'],
     ['APPROVAL NEEDED (orientation): <ada@example.com>', 'ada@example.com'],
@@ -21,6 +26,9 @@ describe('getManualReviewApplicantEmail', () => {
     '[n8n] CRM application not queued ada@example.com',
     'Re: Internship ada@example.com',
     '[Reply triage] malformed subject',
+    '[Reply triage] question: ada@example.com',
+    ' [Reply triage] question: ada@example.com - Re: Internship',
+    ' [Stuck applicant] ada@example.com',
     'APPROVAL NEEDED (Form 1) without an email',
     '',
   ])('has no applicant for "%s"', (subject) => {
