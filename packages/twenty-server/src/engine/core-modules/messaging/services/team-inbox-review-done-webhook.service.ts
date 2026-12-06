@@ -16,8 +16,7 @@ import { type WorkspaceMemberWorkspaceEntity } from 'src/modules/workspace-membe
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const RETRY_DELAYS_MS = [2_000, 8_000];
-// A card that groups several emails is marked done one thread at a time.
-const SAME_DONE_WINDOW_MS = 60_000;
+const SAME_DONE_WINDOW_MS = 15_000;
 
 export type ReviewDonePayload = {
   applicantEmail: string;
@@ -111,7 +110,10 @@ export class TeamInboxReviewDoneWebhookService {
       return recent.doneAt;
     }
 
-    this.recentDoneByApplicant.set(key, { doneAt, firstDoneAtMs: now });
+    this.recentDoneByApplicant.set(key, {
+      doneAt,
+      firstDoneAtMs: Date.parse(doneAt),
+    });
 
     return doneAt;
   }

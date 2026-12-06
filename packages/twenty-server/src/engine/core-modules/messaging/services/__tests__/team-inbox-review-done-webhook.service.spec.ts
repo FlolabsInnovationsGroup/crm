@@ -230,7 +230,7 @@ describe('TeamInboxReviewDoneWebhookService', () => {
     expect(requestAt(0)[1].redirect).toBe('error');
   });
 
-  it('reuses the first doneAt for the same applicant within 60 s', async () => {
+  it('reuses the first doneAt for the same applicant within 15 s', async () => {
     jest.useFakeTimers({ now: new Date('2026-12-06T09:30:00.000Z') });
     fetchMock.mockImplementation(
       async () => new Response(null, { status: 200 }),
@@ -248,8 +248,8 @@ describe('TeamInboxReviewDoneWebhookService', () => {
     jest.advanceTimersByTime(1_000);
     await notifyAt('ada-approval-thread', '2026-12-06T09:30:01.000Z');
     await notifyAt('grace-thread', '2026-12-06T09:30:01.000Z');
-    jest.advanceTimersByTime(60_000);
-    await notifyAt('ada-stuck-thread', '2026-12-06T09:31:01.000Z');
+    jest.advanceTimersByTime(15_000);
+    await notifyAt('ada-stuck-thread', '2026-12-06T09:30:16.000Z');
 
     expect(
       fetchMock.mock.calls.map((_call, index) => {
@@ -261,7 +261,7 @@ describe('TeamInboxReviewDoneWebhookService', () => {
       ['ada@example.com', '2026-12-06T09:30:00.000Z'],
       ['ada@example.com', '2026-12-06T09:30:00.000Z'],
       ['grace@example.com', '2026-12-06T09:30:01.000Z'],
-      ['ada@example.com', '2026-12-06T09:31:01.000Z'],
+      ['ada@example.com', '2026-12-06T09:30:16.000Z'],
     ]);
   });
 

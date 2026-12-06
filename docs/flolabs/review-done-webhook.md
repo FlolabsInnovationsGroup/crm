@@ -19,7 +19,7 @@ Content-Type: application/json
 - `doneBy`: the name of the teammate who pressed Done (their login email if they have no name).
 - n8n must answer 200. A timeout, 408, 429 or 5xx is retried twice (after 2 s, then 8 s; 10 s timeout each). Any other answer, such as 403 for a wrong secret, is not retried. Redirects are refused, so the secret only goes to the configured URL.
 - The Done never waits for n8n and never fails because of it. A request that still fails is written to the server log as a warning, without the URL or the secret.
-- A card that groups several emails sends one request per email, all with the same `doneAt`: for 60 s after the first Done for an applicant, the server reuses that `doneAt`. n8n's existing dedup on `applicantEmail` + `doneAt` then treats them as one. Pressing Done again for that applicant after 60 s sends a new `doneAt`.
+- A card that groups several emails sends one request per email, all with the same `doneAt`: for 15 s after the first saved Done for an applicant, the server reuses that `doneAt`. n8n's existing dedup on `applicantEmail` + `doneAt` then treats them as one. Pressing Done again for that applicant after 15 s sends a new `doneAt`.
 
 ## Setup (once, by an admin)
 
